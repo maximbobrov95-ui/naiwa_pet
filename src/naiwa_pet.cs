@@ -1,4 +1,4 @@
-// 奶蛙文件删除器 & 桌面宠物 —— Windows 原生版本（C# 5 / WinForms 逐像素透明窗口）
+// 奶蛙文件删除器 & 桌面宠物 —— Windows 原生版本（C# 5 / WinForms 逐像素透明窗口 + 托盘 + 右键文件喂食）
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -8,11 +8,14 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Globalization;
 using System.IO;
+using System.IO.Pipes;
 using System.Media;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 struct WinFileId
 {
@@ -46,6 +49,7 @@ static class Nat
 
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
     [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr h);
     [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr h, IntPtr dc);
     [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr dc);
@@ -146,7 +150,7 @@ static class Nat
 
     [DllImport("shell32.dll")] public static extern void DragAcceptFiles(IntPtr hwnd, bool accept);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    public static extern uint DragQueryFile(IntPtr hDrop, uint i, System.Text.StringBuilder f, uint cch);
+    public static extern uint DragQueryFile(IntPtr hDrop, uint i, StringBuilder f, uint cch);
     [DllImport("shell32.dll")] public static extern void DragFinish(IntPtr hDrop);
 
     public static WinFileId GetFileIdentity(string fullPath)
@@ -236,11 +240,12 @@ static class Nat
     }
 }
 
-enum St { Idle, Dialog, Confirm, Eat, Deleting, Chew, Laugh, Throw }
+enum St { Idle, Dialog, Confirm, Eat, Deleting, Chew, Laugh, Rest, Sad, Peek, Throw }
 
 class Pet : Form
 {
     const float BASE_FROG = 300f;
+    public const string PipeName = "NaiwaFileDeleterPipe_v1";
 
     static readonly RectangleF EYE_BOX_NORM = new RectangleF(0.43379f, 0.14639f, 0.03252f, 0.03486f);
     static readonly PointF PUPIL_CENTER_NORM = new PointF(0.44580f, 0.16484f);
@@ -263,10 +268,16 @@ class Pet : Form
     int x, y;
 
     Bitmap imgIdle, imgIdleNoPupil, imgEyePupil, imgBlink, imgChew, imgMouth;
+    Bitmap imgHold, imgSad, imgRest, imgPeek;
     Bitmap[] imgLaughs = new Bitmap[6];
+    Bitmap[] imgWalks = new Bitmap[8];
     SoundPlayer sdBaji, sdGulp, sdLaugh;
     Font fTitle, fBody, fSub, fBtn;
     StringFormat centerFmt;
+
+    NotifyIcon notifyIcon;
+    volatile bool pipeRunning = false;
+    Thread pipeThread;
 
     System.Windows.Forms.Timer timer;
     System.Windows.Forms.Timer dblClickTimer;
@@ -304,12 +315,12 @@ class Pet : Form
     WinFileId confirmedId;
     Bitmap targetIcon = null;
     bool autoThrowAfterEat = false;
-    bool autoStroll = false;
+    bool autoStroll = true;
     string startupWarning = null;
 
     public Pet(string[] args)
     {
-        Text = "奶蛙文件删除器";
+        Text = "奶蛙桌宠 & 文件删除器";
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -340,8 +351,14 @@ class Pet : Form
         imgBlink = LoadImg("blink.png");
         imgChew = LoadImg("chew.png");
         imgMouth = LoadImg("mouth.png");
+        imgHold = LoadImg("hold.png");
+        imgSad = LoadImg("sad.png");
+        imgRest = LoadImg("rest.png");
+        imgPeek = LoadImg("peek.png");
         for (int i = 0; i < 6; i++)
             imgLaughs[i] = LoadImg("laugh" + (i + 1) + ".png");
+        for (int i = 0; i < 8; i++)
+            imgWalks[i] = LoadImg("walk" + (i + 1) + ".png");
 
         RebuildFonts();
 
@@ -371,6 +388,20 @@ class Pet : Form
     {
         if (disposing)
         {
+            pipeRunning = false;
+            try
+            {
+                using (NamedPipeClientStream wake = new NamedPipeClientStream(".", PipeName, PipeDirection.Out))
+                    wake.Connect(50);
+            }
+            catch { }
+
+            if (notifyIcon != null)
+            {
+                notifyIcon.Visible = false;
+                notifyIcon.Dispose();
+                notifyIcon = null;
+            }
             if (timer != null) { timer.Stop(); timer.Dispose(); timer = null; }
             if (dblClickTimer != null) { dblClickTimer.Stop(); dblClickTimer.Dispose(); dblClickTimer = null; }
             DisposeTargetIcon();
@@ -385,9 +416,17 @@ class Pet : Form
             if (imgBlink != null) { imgBlink.Dispose(); imgBlink = null; }
             if (imgChew != null) { imgChew.Dispose(); imgChew = null; }
             if (imgMouth != null) { imgMouth.Dispose(); imgMouth = null; }
+            if (imgHold != null) { imgHold.Dispose(); imgHold = null; }
+            if (imgSad != null) { imgSad.Dispose(); imgSad = null; }
+            if (imgRest != null) { imgRest.Dispose(); imgRest = null; }
+            if (imgPeek != null) { imgPeek.Dispose(); imgPeek = null; }
             for (int i = 0; i < imgLaughs.Length; i++)
             {
                 if (imgLaughs[i] != null) { imgLaughs[i].Dispose(); imgLaughs[i] = null; }
+            }
+            for (int i = 0; i < imgWalks.Length; i++)
+            {
+                if (imgWalks[i] != null) { imgWalks[i].Dispose(); imgWalks[i] = null; }
             }
             if (sdBaji != null) { sdBaji.Dispose(); sdBaji = null; }
             if (sdGulp != null) { sdGulp.Dispose(); sdGulp = null; }
@@ -396,7 +435,7 @@ class Pet : Form
         base.Dispose(disposing);
     }
 
-    static string TryResolveFullPath(string raw)
+    public static string TryResolveFullPath(string raw)
     {
         if (string.IsNullOrEmpty(raw)) return null;
         try
@@ -540,6 +579,158 @@ class Pet : Form
         }
     }
 
+    // ---------------- 右键文件菜单注册与单实例命名管道 ----------------
+    static bool IsExplorerContextMenuInstalled()
+    {
+        try
+        {
+            using (RegistryKey k1 = Registry.CurrentUser.OpenSubKey(@"Software\Classes\*\shell\FeedToNaiwa\command", false))
+            using (RegistryKey k2 = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Directory\shell\FeedToNaiwa\command", false))
+            {
+                return k1 != null && k2 != null;
+            }
+        }
+        catch { return false; }
+    }
+
+    static void SetExplorerContextMenu(bool install)
+    {
+        string[] roots = new string[] {
+            @"Software\Classes\*\shell\FeedToNaiwa",
+            @"Software\Classes\Directory\shell\FeedToNaiwa"
+        };
+        string exe = Application.ExecutablePath;
+        if (install)
+        {
+            foreach (string r in roots)
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(r))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("", "喂给奶娃吃");
+                        k.SetValue("Icon", "\"" + exe + "\",0");
+                    }
+                }
+                using (RegistryKey cmd = Registry.CurrentUser.CreateSubKey(r + @"\command"))
+                {
+                    if (cmd != null)
+                        cmd.SetValue("", "\"" + exe + "\" \"%1\"");
+                }
+            }
+        }
+        else
+        {
+            foreach (string r in roots)
+            {
+                try { Registry.CurrentUser.DeleteSubKeyTree(r, false); } catch { }
+            }
+        }
+    }
+
+    void StartPipeServer()
+    {
+        pipeRunning = true;
+        pipeThread = new Thread(delegate()
+        {
+            while (pipeRunning)
+            {
+                try
+                {
+                    using (NamedPipeServerStream srv = new NamedPipeServerStream(PipeName, PipeDirection.In, 4))
+                    {
+                        srv.WaitForConnection();
+                        if (!pipeRunning) break;
+                        using (StreamReader rd = new StreamReader(srv, Encoding.UTF8))
+                        {
+                            string msg = rd.ReadLine();
+                            if (!string.IsNullOrEmpty(msg) && !IsDisposed && IsHandleCreated)
+                            {
+                                BeginInvoke((Action)delegate { HandleExternalPipeMessage(msg); });
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    if (!pipeRunning) break;
+                    Thread.Sleep(150);
+                }
+            }
+        });
+        pipeThread.IsBackground = true;
+        pipeThread.Start();
+    }
+
+    void HandleExternalPipeMessage(string msg)
+    {
+        ShowFromTray();
+        if (msg == "__SHOW__") return;
+        string full = TryResolveFullPath(msg);
+        if (full == null || !Nat.GetFileIdentity(full).Valid)
+        {
+            if (st == St.Idle) ShowTempBubble("找不到这个文件：\n" + SafeShortName(msg), 2400);
+            return;
+        }
+        if (st == St.Rest || st == St.Peek || st == St.Sad)
+        {
+            SetState(St.Idle);
+        }
+        if (st == St.Idle)
+        {
+            bubbleText = "";
+            ConfirmEat(full);
+        }
+    }
+
+    void ShowFromTray()
+    {
+        if (!Visible)
+        {
+            Visible = true;
+        }
+        if (st == St.Peek)
+        {
+            UnpeekToIdle();
+        }
+        else if (st == St.Rest)
+        {
+            SetState(St.Idle);
+            springPos = -0.06f;
+            springVel = 0.32f;
+        }
+        Nat.SetForegroundWindow(Handle);
+        Render();
+    }
+
+    void SetupTrayIcon()
+    {
+        notifyIcon = new NotifyIcon();
+        try
+        {
+            Icon ico = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            notifyIcon.Icon = ico ?? SystemIcons.Application;
+        }
+        catch
+        {
+            notifyIcon.Icon = SystemIcons.Application;
+        }
+        notifyIcon.Text = "奶蛙桌宠 & 文件删除器";
+        notifyIcon.Visible = true;
+        notifyIcon.MouseUp += delegate(object s, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                ShowFromTray();
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                Nat.SetForegroundWindow(Handle);
+                ShowPetMenu(Cursor.Position);
+            }
+        };
+    }
+
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0233)
@@ -555,7 +746,7 @@ class Pet : Form
                     uint len = Nat.DragQueryFile(h, 0u, null, 0);
                     if (len > 0)
                     {
-                        System.Text.StringBuilder sb = new System.Text.StringBuilder((int)len + 1);
+                        StringBuilder sb = new StringBuilder((int)len + 1);
                         if (Nat.DragQueryFile(h, 0u, sb, len + 1) > 0)
                             dropped = sb.ToString();
                     }
@@ -572,10 +763,14 @@ class Pet : Form
             else if (dropped != null)
             {
                 string full = TryResolveFullPath(dropped);
-                if (full != null && Nat.GetFileIdentity(full).Valid && st == St.Idle)
+                if (full != null && Nat.GetFileIdentity(full).Valid)
                 {
-                    bubbleText = "";
-                    ConfirmEat(full);
+                    if (st == St.Rest || st == St.Peek || st == St.Sad) SetState(St.Idle);
+                    if (st == St.Idle)
+                    {
+                        bubbleText = "";
+                        ConfirmEat(full);
+                    }
                 }
             }
             return;
@@ -599,6 +794,9 @@ class Pet : Form
         int ex = Nat.GetWindowLong(Handle, Nat.GWL_EXSTYLE);
         Nat.SetWindowLong(Handle, Nat.GWL_EXSTYLE, ex | Nat.WS_EX_LAYERED | Nat.WS_EX_TOOLWINDOW);
         Nat.DragAcceptFiles(Handle, true);
+
+        SetupTrayIcon();
+        StartPipeServer();
 
         timer = new System.Windows.Forms.Timer();
         timer.Interval = 25;
@@ -627,7 +825,7 @@ class Pet : Form
         }
         else
         {
-            ShowTempBubble("点我 Q 弹 / 连点5下大笑\n双击或拖入文件让我吃掉～", 4000);
+            ShowTempBubble("点我 Q 弹 / 连点5下大笑\n双击、拖文件或右键文件喂我～", 4000);
         }
     }
 
@@ -666,6 +864,7 @@ class Pet : Form
         }
     }
 
+    // ---------------- 主循环 ----------------
     void OnTick(object sender, EventArgs e)
     {
         if (IsDisposed) return;
@@ -702,24 +901,48 @@ class Pet : Form
                     redraw = true;
                 }
 
-                if (!isBlinking && UpdateEyeTracking())
+                if (!isBlinking && strollStepsLeft <= 0 && UpdateEyeTracking())
                     redraw = true;
 
                 if (autoStroll && !dragging && bubbleText.Length == 0 && strollStepsLeft <= 0 && tickN >= nextStrollTick)
                 {
-                    strollStepsLeft = rng.Next(18, 34);
+                    strollStepsLeft = rng.Next(36, 72);
                     strollDir = (rng.Next(2) == 0) ? 1 : -1;
-                    nextStrollTick = tickN + rng.Next(200, 380);
+                    nextStrollTick = tickN + rng.Next(180, 340);
                 }
                 if (strollStepsLeft > 0 && !dragging)
                 {
-                    StepStroll();
-                    redraw = true;
+                    if (!IsCursorOverFrog())
+                    {
+                        StepStroll();
+                        redraw = true;
+                    }
+                    else if (tickN % 2 == 0)
+                    {
+                        redraw = true;
+                    }
                 }
                 else if (tickN % 2 == 0)
                 {
                     redraw = true;
                 }
+                break;
+
+            case St.Rest:
+                if (tickN % 2 == 0) redraw = true;
+                break;
+
+            case St.Sad:
+                if (Elapsed() > 1800)
+                {
+                    SetState(St.Idle);
+                    bubbleText = "";
+                    redraw = true;
+                }
+                break;
+
+            case St.Peek:
+                if (tickN % 4 == 0) redraw = true;
                 break;
 
             case St.Dialog:
@@ -777,17 +1000,23 @@ class Pet : Form
         if (redraw && !IsDisposed) Render();
     }
 
+    bool IsCursorOverFrog()
+    {
+        Point cur = Cursor.Position;
+        Rectangle r = new Rectangle(x + (W - FROG) / 2, y + frogTop, FROG, FROG);
+        return r.Contains(cur);
+    }
+
     bool UpdateEyeTracking()
     {
         Point cur = Cursor.Position;
         float breath = (float)Math.Sin(tickN * 0.14);
         float scaleX = 1f + 0.010f * breath + springPos;
         float scaleY = 1f - 0.008f * breath - springPos * 0.85f;
-        float strollHop = (strollStepsLeft > 0) ? (float)Math.Abs(Math.Sin(strollStepsLeft * 0.55)) * 7f * sc : 0f;
         float drawW = FROG * scaleX;
         float drawH = FROG * scaleY;
         float pupilWinX = x + W / 2f - drawW / 2f + PUPIL_CENTER_NORM.X * drawW;
-        float pupilWinY = y + frogBottom - strollHop - drawH + PUPIL_CENTER_NORM.Y * drawH;
+        float pupilWinY = y + frogBottom - drawH + PUPIL_CENTER_NORM.Y * drawH;
 
         float dx = cur.X - pupilWinX;
         float dy = cur.Y - pupilWinY;
@@ -809,7 +1038,7 @@ class Pet : Form
     void StepStroll()
     {
         strollStepsLeft--;
-        int stepX = (int)Math.Round(strollDir * 2.2f * sc);
+        int stepX = (int)Math.Round(strollDir * 2.6f * sc);
         if (stepX == 0) stepX = strollDir;
         Point clamped = ClampOrigin(x + stepX, y);
         if (Math.Abs(clamped.X - x) < 1)
@@ -842,6 +1071,34 @@ class Pet : Form
         return new Point(nx, ny);
     }
 
+    void EnterPeekMode()
+    {
+        strollStepsLeft = 0;
+        confirmTitle = "";
+        confirmSubtitle = "";
+        bubbleText = "";
+        Screen scr = Screen.FromPoint(new Point(x + W / 2, y + H / 2));
+        Rectangle wa = scr.WorkingArea;
+        x = wa.Right - W;
+        if (y + H > wa.Bottom) y = wa.Bottom - H;
+        if (y < wa.Top) y = wa.Top;
+        SetState(St.Peek);
+        Visible = true;
+        Render();
+    }
+
+    void UnpeekToIdle()
+    {
+        Screen scr = Screen.FromPoint(new Point(x + W / 2, y + H / 2));
+        Rectangle wa = scr.WorkingArea;
+        x = wa.Right - W - (int)(30 * sc);
+        SetState(St.Idle);
+        springPos = -0.06f;
+        springVel = 0.34f;
+        Render();
+    }
+
+    // ---------------- 交互 ----------------
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
@@ -863,6 +1120,7 @@ class Pet : Form
         {
             moved = true;
             if (dblClickTimer != null) dblClickTimer.Stop();
+            if (st == St.Peek || st == St.Rest) SetState(St.Idle);
         }
         if (moved)
         {
@@ -877,7 +1135,7 @@ class Pet : Form
         base.OnMouseUp(e);
         if (e.Button == MouseButtons.Right && st != St.Throw && st != St.Deleting)
         {
-            ShowRightMenu();
+            ShowPetMenu(Cursor.Position);
             return;
         }
         if (e.Button != MouseButtons.Left) return;
@@ -903,6 +1161,20 @@ class Pet : Form
                     return;
                 }
             }
+            return;
+        }
+        if (st == St.Peek)
+        {
+            UnpeekToIdle();
+            return;
+        }
+        if (st == St.Rest || st == St.Sad)
+        {
+            SetState(St.Idle);
+            bubbleText = "";
+            springPos = 0.07f;
+            springVel = -0.32f;
+            Render();
             return;
         }
         if (st == St.Idle) HandleIdleClick();
@@ -947,20 +1219,59 @@ class Pet : Form
         }
     }
 
-    void ShowRightMenu()
+    void ShowPetMenu(Point screenPos)
     {
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Closed += delegate { BeginInvoke((Action)delegate { menu.Dispose(); }); };
 
+        ToolStripMenuItem visItem = new ToolStripMenuItem(Visible ? "隐藏到托盘" : "显示奶蛙");
+        visItem.Click += delegate
+        {
+            if (Visible)
+            {
+                Visible = false;
+            }
+            else
+            {
+                ShowFromTray();
+            }
+        };
+        menu.Items.Add(visItem);
+
         ToolStripMenuItem feedItem = new ToolStripMenuItem("喂它吃个文件…");
-        feedItem.Enabled = (st == St.Idle);
-        feedItem.Click += delegate { if (st == St.Idle) AskFile(); };
+        feedItem.Enabled = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad);
+        feedItem.Click += delegate
+        {
+            ShowFromTray();
+            if (st == St.Idle) AskFile();
+        };
         menu.Items.Add(feedItem);
 
-        ToolStripMenuItem laughItem = new ToolStripMenuItem("捧腹大笑！");
-        laughItem.Enabled = (st == St.Idle);
-        laughItem.Click += delegate { if (st == St.Idle) GoLaugh(false); };
-        menu.Items.Add(laughItem);
+        ToolStripMenuItem actRoot = new ToolStripMenuItem("动作表演");
+        actRoot.Enabled = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad);
+        ToolStripMenuItem actLaugh = new ToolStripMenuItem("捧腹大笑！");
+        actLaugh.Click += delegate { ShowFromTray(); if (st == St.Idle) GoLaugh(false); };
+        actRoot.DropDownItems.Add(actLaugh);
+
+        ToolStripMenuItem actRest = new ToolStripMenuItem("躺平休息");
+        actRest.Click += delegate
+        {
+            ShowFromTray();
+            strollStepsLeft = 0;
+            bubbleText = "";
+            SetState(St.Rest);
+            Render();
+        };
+        actRoot.DropDownItems.Add(actRest);
+
+        ToolStripMenuItem actPeek = new ToolStripMenuItem("右贴边探头");
+        actPeek.Click += delegate { EnterPeekMode(); };
+        actRoot.DropDownItems.Add(actPeek);
+
+        ToolStripMenuItem actIdle = new ToolStripMenuItem("恢复站立");
+        actIdle.Click += delegate { ShowFromTray(); SetState(St.Idle); bubbleText = ""; Render(); };
+        actRoot.DropDownItems.Add(actIdle);
+        menu.Items.Add(actRoot);
 
         menu.Items.Add(new ToolStripSeparator());
 
@@ -971,9 +1282,21 @@ class Pet : Form
             autoStroll = !autoStroll;
             if (!autoStroll) strollStepsLeft = 0;
             SaveSettings();
-            if (st == St.Idle) ShowTempBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", 2000);
+            if (st == St.Idle && Visible) ShowTempBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", 2000);
         };
         menu.Items.Add(strollItem);
+
+        bool shellOn = IsExplorerContextMenuInstalled();
+        ToolStripMenuItem shellItem = new ToolStripMenuItem("右键文件菜单「喂给奶娃吃」");
+        shellItem.Checked = shellOn;
+        shellItem.Click += delegate
+        {
+            bool next = !shellOn;
+            SetExplorerContextMenu(next);
+            if (st == St.Idle && Visible)
+                ShowTempBubble(next ? "已开启！右键任意文件可选「喂给奶娃吃」～" : "已移除右键文件菜单「喂给奶娃吃」", 2400);
+        };
+        menu.Items.Add(shellItem);
 
         ToolStripMenuItem autoItem = new ToolStripMenuItem("吃完后旋转飞走退出");
         autoItem.Checked = autoThrowAfterEat;
@@ -981,7 +1304,7 @@ class Pet : Form
         {
             autoThrowAfterEat = !autoThrowAfterEat;
             SaveSettings();
-            if (st == St.Idle)
+            if (st == St.Idle && Visible)
             {
                 string msg = autoThrowAfterEat ? "好嘞～下次吃完就飞走！" : "好嘞～吃完会留在桌面陪你！";
                 ShowTempBubble(msg, 2000);
@@ -997,7 +1320,15 @@ class Pet : Form
 
         ToolStripMenuItem throwItem = new ToolStripMenuItem("现在就旋转飞走！");
         throwItem.Enabled = (st != St.Throw && st != St.Deleting);
-        throwItem.Click += delegate { if (st != St.Throw && st != St.Deleting) { Play(sdLaugh); GoThrow(); } };
+        throwItem.Click += delegate
+        {
+            if (st != St.Throw && st != St.Deleting)
+            {
+                ShowFromTray();
+                Play(sdLaugh);
+                GoThrow();
+            }
+        };
         menu.Items.Add(throwItem);
 
         menu.Items.Add(new ToolStripSeparator());
@@ -1010,7 +1341,7 @@ class Pet : Form
         };
         menu.Items.Add(quitItem);
 
-        menu.Show(Cursor.Position);
+        menu.Show(screenPos);
     }
 
     void AddSizeItem(ToolStripMenuItem parent, string label, float val)
@@ -1030,7 +1361,8 @@ class Pet : Form
             y = clamped.Y;
             Size = new Size(W, H);
             SaveSettings();
-            Render();
+            if (st == St.Peek) EnterPeekMode();
+            else Render();
         };
         parent.DropDownItems.Add(item);
     }
@@ -1065,8 +1397,9 @@ class Pet : Form
         string full = TryResolveFullPath(picked);
         if (full == null || !Nat.GetFileIdentity(full).Valid)
         {
-            SetState(St.Idle);
-            ShowTempBubble("那好吧…\n下次记得喂我。", 1700);
+            SetState(St.Sad);
+            bubbleText = "那好吧…委屈巴巴…";
+            Render();
             return;
         }
         ConfirmEat(full);
@@ -1112,8 +1445,9 @@ class Pet : Form
         DisposeTargetIcon();
         confirmTitle = "";
         confirmSubtitle = "";
-        SetState(St.Idle);
-        ShowTempBubble("哼，那我就不吃了～", 1500);
+        SetState(St.Sad);
+        bubbleText = "哼…那我也不吃了…";
+        Render();
     }
 
     void StartEat()
@@ -1156,8 +1490,9 @@ class Pet : Form
                         if (!ok)
                         {
                             DisposeTargetIcon();
-                            SetState(St.Idle);
-                            ShowTempBubble("咬不动它…\n可能无法进回收站或没权限。", 2600);
+                            SetState(St.Sad);
+                            bubbleText = "咬不动它…可能没权限。";
+                            Render();
                             return;
                         }
                         SetState(St.Chew);
@@ -1218,7 +1553,7 @@ class Pet : Form
     // ---------------- 绘制 ----------------
     void Render()
     {
-        if (IsDisposed || !IsHandleCreated) return;
+        if (IsDisposed || !IsHandleCreated || !Visible) return;
         using (Bitmap bmp = new Bitmap(W, H, PixelFormat.Format32bppArgb))
         using (Graphics g = Graphics.FromImage(bmp))
         {
@@ -1250,66 +1585,98 @@ class Pet : Form
     {
         Image img = imgIdle;
         bool drawEyes = false;
+        bool flipX = false;
         float size = FROG;
         float scaleX = 1f, scaleY = 1f, offsetY = 0f, deg = 0f;
 
-        switch (st)
+        if (dragging && moved)
         {
-            case St.Idle:
-                {
-                    if (isBlinking)
+            img = imgHold;
+            deg = (float)Math.Sin(tickN * 0.28) * 4f;
+        }
+        else
+        {
+            switch (st)
+            {
+                case St.Idle:
+                    if (strollStepsLeft > 0 && !IsCursorOverFrog())
                     {
-                        img = imgBlink;
+                        img = imgWalks[(tickN / 4) % 8];
+                        flipX = (strollDir > 0);
                     }
                     else
                     {
-                        img = imgIdleNoPupil;
-                        drawEyes = true;
+                        if (isBlinking)
+                        {
+                            img = imgBlink;
+                        }
+                        else
+                        {
+                            img = imgIdleNoPupil;
+                            drawEyes = true;
+                        }
+                        float breath = (float)Math.Sin(tickN * 0.14);
+                        scaleX = 1f + 0.010f * breath + springPos;
+                        scaleY = 1f - 0.008f * breath - springPos * 0.85f;
                     }
-                    float breath = (float)Math.Sin(tickN * 0.14);
-                    float strollHop = (strollStepsLeft > 0) ? (float)Math.Abs(Math.Sin(strollStepsLeft * 0.55)) * 7f * sc : 0f;
-                    scaleX = 1f + 0.010f * breath + springPos;
-                    scaleY = 1f - 0.008f * breath - springPos * 0.85f;
-                    offsetY = -strollHop;
                     break;
-                }
-            case St.Dialog:
-                img = imgIdle;
-                break;
-            case St.Confirm:
-            case St.Eat:
-            case St.Deleting:
-                {
-                    img = imgMouth;
-                    float pulse = (st == St.Eat) ? (float)Math.Sin(Elapsed() * 0.015) * 0.025f : 0f;
-                    scaleX = 1.02f + pulse;
-                    scaleY = 0.99f - pulse;
+
+                case St.Dialog:
+                    img = imgIdle;
                     break;
-                }
-            case St.Chew:
-                {
-                    img = (chewN % 2 == 0) ? imgChew : imgBlink;
-                    float phase = (float)Math.Sin(Elapsed() * 0.022);
-                    scaleX = 1f + 0.040f * phase;
-                    scaleY = 1f - 0.036f * phase;
-                    offsetY = -Math.Abs(phase) * 5f * sc;
+
+                case St.Rest:
+                    {
+                        img = imgRest;
+                        float breath = (float)Math.Sin(tickN * 0.08);
+                        scaleX = 1f + 0.012f * breath;
+                        scaleY = 1f - 0.012f * breath;
+                        break;
+                    }
+
+                case St.Sad:
+                    img = imgSad;
                     break;
-                }
-            case St.Laugh:
-                {
-                    double el = Elapsed();
-                    img = LaughImageForElapsed(el);
-                    float phase = (float)Math.Sin(el * 0.025);
-                    scaleX = 1f + 0.025f * Math.Abs(phase);
-                    scaleY = 1f - 0.022f * Math.Abs(phase);
-                    deg = (el < 1820) ? (phase * 3.5f) : 0f;
-                    offsetY = (el < 1820) ? (-Math.Abs(phase) * 6f * sc) : 0f;
+
+                case St.Peek:
+                    g.DrawImage(imgPeek, W - FROG, frogBottom - FROG, FROG, FROG);
+                    return;
+
+                case St.Confirm:
+                case St.Eat:
+                case St.Deleting:
+                    {
+                        img = imgMouth;
+                        float pulse = (st == St.Eat) ? (float)Math.Sin(Elapsed() * 0.015) * 0.025f : 0f;
+                        scaleX = 1.02f + pulse;
+                        scaleY = 0.99f - pulse;
+                        break;
+                    }
+                case St.Chew:
+                    {
+                        img = (chewN % 2 == 0) ? imgChew : imgBlink;
+                        float phase = (float)Math.Sin(Elapsed() * 0.022);
+                        scaleX = 1f + 0.040f * phase;
+                        scaleY = 1f - 0.036f * phase;
+                        offsetY = -Math.Abs(phase) * 5f * sc;
+                        break;
+                    }
+                case St.Laugh:
+                    {
+                        double el = Elapsed();
+                        img = LaughImageForElapsed(el);
+                        float phase = (float)Math.Sin(el * 0.025);
+                        scaleX = 1f + 0.025f * Math.Abs(phase);
+                        scaleY = 1f - 0.022f * Math.Abs(phase);
+                        deg = (el < 1820) ? (phase * 3.5f) : 0f;
+                        offsetY = (el < 1820) ? (-Math.Abs(phase) * 6f * sc) : 0f;
+                        break;
+                    }
+                case St.Throw:
+                    img = imgLaughs[2];
+                    deg = (rotIdx * 13) % 360;
                     break;
-                }
-            case St.Throw:
-                img = imgLaughs[2];
-                deg = (rotIdx * 13) % 360;
-                break;
+            }
         }
 
         if (st == St.Throw)
@@ -1328,10 +1695,9 @@ class Pet : Form
         float anchorX = W / 2f;
         float anchorY = frogBottom + offsetY;
 
-        RectangleF dst;
-        if (Math.Abs(deg) < 0.01f)
+        if (Math.Abs(deg) < 0.01f && !flipX)
         {
-            dst = new RectangleF(anchorX - drawW / 2f, anchorY - drawH, drawW, drawH);
+            RectangleF dst = new RectangleF(anchorX - drawW / 2f, anchorY - drawH, drawW, drawH);
             DrawBodyAndEyes(g, img, dst, drawEyes, scaleX, scaleY);
         }
         else
@@ -1339,8 +1705,9 @@ class Pet : Form
             float cx = anchorX, cy = anchorY - drawH / 2f;
             GraphicsState gs = g.Save();
             g.TranslateTransform(cx, cy);
-            g.RotateTransform(deg);
-            dst = new RectangleF(-drawW / 2f, -drawH / 2f, drawW, drawH);
+            if (Math.Abs(deg) >= 0.01f) g.RotateTransform(deg);
+            if (flipX) g.ScaleTransform(-1f, 1f);
+            RectangleF dst = new RectangleF(-drawW / 2f, -drawH / 2f, drawW, drawH);
             DrawBodyAndEyes(g, img, dst, drawEyes, scaleX, scaleY);
             g.Restore(gs);
         }
@@ -1601,16 +1968,44 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-        try
+        bool createdNew;
+        using (Mutex mutex = new Mutex(true, @"Local\NaiwaFileDeleter_SingleInstance_v1", out createdNew))
         {
-            if (!Nat.SetProcessDpiAwarenessContext(new IntPtr(-4))) Nat.SetProcessDPIAware();
+            if (!createdNew)
+            {
+                string payload = "__SHOW__";
+                if (args != null && args.Length >= 1)
+                {
+                    string resolved = Pet.TryResolveFullPath(args[0]);
+                    payload = resolved ?? args[0];
+                }
+                try
+                {
+                    using (NamedPipeClientStream cli = new NamedPipeClientStream(".", Pet.PipeName, PipeDirection.Out))
+                    {
+                        cli.Connect(1500);
+                        using (StreamWriter wr = new StreamWriter(cli, Encoding.UTF8))
+                        {
+                            wr.WriteLine(payload);
+                            wr.Flush();
+                        }
+                    }
+                }
+                catch { }
+                return;
+            }
+
+            try
+            {
+                if (!Nat.SetProcessDpiAwarenessContext(new IntPtr(-4))) Nat.SetProcessDPIAware();
+            }
+            catch (Exception)
+            {
+                try { Nat.SetProcessDPIAware(); } catch { }
+            }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new Pet(args));
         }
-        catch (Exception)
-        {
-            try { Nat.SetProcessDPIAware(); } catch { }
-        }
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new Pet(args));
     }
 }

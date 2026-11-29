@@ -1,4 +1,4 @@
-// 奶蛙文件删除器 & 桌面宠物 —— macOS 原生版本（Swift + AppKit 逐像素透明窗口）
+// 奶蛙文件删除器 & 桌面宠物 —— macOS 原生版本（Swift + AppKit 逐像素透明窗口 + 菜单栏状态图标 + 访达右键快捷操作）
 import Cocoa
 import Darwin
 import Foundation
@@ -11,6 +11,9 @@ enum PetState {
     case deleting
     case chew
     case laugh
+    case rest
+    case sad
+    case peek
     case throwOut
 }
 
@@ -44,7 +47,6 @@ final class PetView: NSView {
     static let baseFrog: CGFloat = 300.0
     static let sizeScaleKey = "petSizeScale"
 
-    // 从 jiasjdia/naiwa 512x512 对齐坐标系标定的眼睛几何比例（保持 583:792 瞳孔纵横比）
     static let eyeBoxNorm = NSRect(x: 0.43379, y: 0.14639, width: 0.03252, height: 0.03486)
     static let pupilCenterNorm = NSPoint(x: 0.44580, y: 0.16484)
     static let pupilSizeNorm = NSSize(width: 0.01725, height: 0.02344)
@@ -65,7 +67,12 @@ final class PetView: NSView {
     private var imgBlink: NSImage!
     private var imgChew: NSImage!
     private var imgMouth: NSImage!
+    private var imgHold: NSImage!
+    private var imgSad: NSImage!
+    private var imgRest: NSImage!
+    private var imgPeek: NSImage!
     private var imgLaughs: [NSImage] = []
+    private var imgWalks: [NSImage] = []
     private var idleBitmapRep: NSBitmapImageRep?
 
     private var sdBaji: NSSound?
@@ -126,7 +133,10 @@ final class PetView: NSView {
     }
 
     private var autoStroll: Bool {
-        get { UserDefaults.standard.bool(forKey: autoStrollKey) }
+        get {
+            if UserDefaults.standard.object(forKey: autoStrollKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: autoStrollKey)
+        }
         set { UserDefaults.standard.set(newValue, forKey: autoStrollKey) }
     }
 
@@ -168,7 +178,12 @@ final class PetView: NSView {
         imgBlink = loadImage("blink", ext: "png")
         imgChew = loadImage("chew", ext: "png")
         imgMouth = loadImage("mouth", ext: "png")
+        imgHold = loadImage("hold", ext: "png")
+        imgSad = loadImage("sad", ext: "png")
+        imgRest = loadImage("rest", ext: "png")
+        imgPeek = loadImage("peek", ext: "png")
         imgLaughs = (1...6).map { loadImage("laugh\($0)", ext: "png") }
+        imgWalks = (1...8).map { loadImage("walk\($0)", ext: "png") }
         if let tiff = imgIdle.tiffRepresentation {
             idleBitmapRep = NSBitmapImageRep(data: tiff)
         }
@@ -216,7 +231,7 @@ final class PetView: NSView {
         return fileIdentity(path) != nil
     }
 
-    private func resourceURL(_ name: String, ext: String) -> URL? {
+    func resourceURL(_ name: String, ext: String) -> URL? {
         if let url = Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "assets") {
             return url
         }
@@ -256,6 +271,140 @@ final class PetView: NSView {
         s.play()
     }
 
+    // MARK: - 访达右键服务「喂给奶蛙吃」安装
+
+    private static var finderWorkflowURL: URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return home.appendingPathComponent("Library/Services/喂给奶娃吃.workflow")
+    }
+
+    static func isFinderServiceInstalled() -> Bool {
+        return FileManager.default.fileExists(atPath: finderWorkflowURL.path)
+    }
+
+    static func setFinderService(installed: Bool) -> Bool {
+        let wfURL = finderWorkflowURL
+        let fm = FileManager.default
+        if !installed {
+            do {
+                if fm.fileExists(atPath: wfURL.path) {
+                    try fm.removeItem(at: wfURL)
+                }
+                flushServicesCache()
+                return true
+            } catch {
+                return false
+            }
+        }
+
+        let contentsDir = wfURL.appendingPathComponent("Contents")
+        do {
+            try fm.createDirectory(at: contentsDir, withIntermediateDirectories: true)
+            let infoPlist: [String: Any] = [
+                "NSServices": [[
+                    "NSMenuItem": ["default": "喂给奶娃吃"],
+                    "NSMessage": "runWorkflowAsService",
+                    "NSRequiredContext": ["NSApplicationIdentifier": "com.apple.finder"],
+                    "NSSendFileTypes": ["public.item"]
+                ]]
+            ]
+            let infoData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
+            try infoData.write(to: contentsDir.appendingPathComponent("Info.plist"))
+
+            let bundlePath = Bundle.main.bundlePath
+            let escapedBundle = bundlePath.replacingOccurrences(of: "\"", with: "\\\"")
+            let shellCmd = """
+APP_PATH="/Applications/奶蛙文件删除器.app"
+if [ ! -d "$APP_PATH" ]; then
+  APP_PATH="\(escapedBundle)"
+fi
+open -a "$APP_PATH" "$@"
+"""
+            let wflow: [String: Any] = [
+                "AMApplicationBuild": "523",
+                "AMApplicationVersion": "2.10",
+                "AMDocumentVersion": "2",
+                "actions": [[
+                    "action": [
+                        "AMAccepts": ["Container": "List", "Optional": false, "Types": ["com.apple.cocoa.path"]],
+                        "AMActionVersion": "2.0.3",
+                        "AMApplication": ["Automator"],
+                        "AMParameterProperties": [
+                            "COMMAND_STRING": [:],
+                            "CheckedForUserDefaultShell": [:],
+                            "inputMethod": [:],
+                            "shell": [:],
+                            "source": [:]
+                        ],
+                        "AMProvides": ["Container": "List", "Types": ["com.apple.cocoa.path"]],
+                        "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action",
+                        "ActionName": "Run Shell Script",
+                        "ActionParameters": [
+                            "COMMAND_STRING": shellCmd,
+                            "CheckedForUserDefaultShell": true,
+                            "inputMethod": 1,
+                            "shell": "/bin/zsh",
+                            "source": ""
+                        ],
+                        "BundleIdentifier": "com.apple.RunShellScript",
+                        "CFBundleVersion": "2.0.3",
+                        "CanShowSelectedItemsWhenRun": false,
+                        "CanShowWhenRun": false,
+                        "Category": ["AMCategoryUtilities"],
+                        "Class Name": "RunShellScriptAction",
+                        "InputUUID": UUID().uuidString,
+                        "Keywords": ["Shell", "Script", "Command", "Run"],
+                        "OutputUUID": UUID().uuidString,
+                        "UUID": UUID().uuidString,
+                        "UnlocalizedApplications": ["Automator"],
+                        "arguments": [
+                            "0": ["default value": 0, "name": "inputMethod", "required": "0", "type": "0", "uuid": "0"],
+                            "1": ["default value": "", "name": "source", "required": "0", "type": "0", "uuid": "1"],
+                            "2": ["default value": false, "name": "CheckedForUserDefaultShell", "required": "0", "type": "0", "uuid": "2"],
+                            "3": ["default value": "", "name": "COMMAND_STRING", "required": "0", "type": "0", "uuid": "3"],
+                            "4": ["default value": "/bin/sh", "name": "shell", "required": "0", "type": "0", "uuid": "4"]
+                        ]
+                    ]
+                ]],
+                "connectors": [:],
+                "workflowMetaData": [
+                    "applicationBundleID": "com.apple.finder",
+                    "applicationBundleIDsByPath": ["/System/Library/CoreServices/Finder.app": "com.apple.finder"],
+                    "applicationPath": "/System/Library/CoreServices/Finder.app",
+                    "applicationPaths": ["/System/Library/CoreServices/Finder.app"],
+                    "inputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+                    "outputTypeIdentifier": "com.apple.Automator.nothing",
+                    "presentationMode": 15,
+                    "processesInput": false,
+                    "serviceApplicationBundleID": "com.apple.finder",
+                    "serviceApplicationPath": "/System/Library/CoreServices/Finder.app",
+                    "serviceInputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+                    "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+                    "serviceProcessesInput": false,
+                    "systemImageName": "NSActionTemplate",
+                    "useAutomaticInputType": false,
+                    "workflowTypeIdentifier": "com.apple.Automator.servicesMenu"
+                ]
+            ]
+            let wfData = try PropertyListSerialization.data(fromPropertyList: wflow, format: .xml, options: 0)
+            try wfData.write(to: contentsDir.appendingPathComponent("document.wflow"))
+            flushServicesCache()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func flushServicesCache() {
+        let pbs = "/System/Library/CoreServices/pbs"
+        if FileManager.default.isExecutableFile(atPath: pbs) {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: pbs)
+            task.arguments = ["-flush"]
+            try? task.run()
+        }
+    }
+
     // MARK: - 生命周期与主循环
 
     func start() {
@@ -268,13 +417,29 @@ final class PetView: NSView {
         } else if let warn = startupWarning {
             showTemporaryBubble(warn, durationMs: 2600)
         } else {
-            showTemporaryBubble("点我 Q 弹 / 连点5下大笑\n双击或拖入文件让我吃掉～", durationMs: 4000)
+            showTemporaryBubble("点我 Q 弹 / 连点5下大笑\n双击、拖文件或右键快速操作喂我～", durationMs: 4000)
         }
+    }
+
+    func showFromStatusBar() {
+        guard let win = window else { return }
+        if !win.isVisible {
+            win.orderFrontRegardless()
+        }
+        if st == .peek {
+            unpeekToIdle()
+        } else if st == .rest {
+            setState(.idle)
+            springPos = -0.06
+            springVel = 0.32
+        }
+        needsDisplay = true
     }
 
     func handleExternalURLs(_ urls: [URL]) {
         let localURLs = urls.filter { $0.isFileURL }
         guard !localURLs.isEmpty else { return }
+        showFromStatusBar()
         if localURLs.count > 1 {
             if st == .idle {
                 showTemporaryBubble("一次只能吃一个文件哦～", durationMs: 2200)
@@ -288,9 +453,10 @@ final class PetView: NSView {
             }
             return
         }
-        guard st == .idle else {
-            return
+        if st == .rest || st == .peek || st == .sad {
+            setState(.idle)
         }
+        guard st == .idle else { return }
         bubbleText = ""
         confirmEat(path)
     }
@@ -359,21 +525,38 @@ final class PetView: NSView {
                 redraw = true
             }
 
-            if !isBlinking && updateEyeTracking() {
+            if !isBlinking && strollStepsLeft <= 0 && updateEyeTracking() {
                 redraw = true
             }
 
             if autoStroll && !dragging && bubbleText.isEmpty && strollStepsLeft <= 0 && tickN >= nextStrollTick {
-                strollStepsLeft = Int.random(in: 18...34)
+                strollStepsLeft = Int.random(in: 36...72)
                 strollDir = Bool.random() ? 1.0 : -1.0
-                nextStrollTick = tickN + Int.random(in: 200...380)
+                nextStrollTick = tickN + Int.random(in: 180...340)
             }
             if strollStepsLeft > 0 && !dragging {
-                stepStroll()
-                redraw = true
+                if !isCursorOverFrog() {
+                    stepStroll()
+                    redraw = true
+                } else if tickN % 2 == 0 {
+                    redraw = true
+                }
             } else if tickN % 2 == 0 {
                 redraw = true
             }
+
+        case .rest:
+            if tickN % 2 == 0 { redraw = true }
+
+        case .sad:
+            if elapsedMs() > 1800 {
+                setState(.idle)
+                bubbleText = ""
+                redraw = true
+            }
+
+        case .peek:
+            if tickN % 4 == 0 { redraw = true }
 
         case .dialog, .confirm, .deleting:
             break
@@ -426,16 +609,24 @@ final class PetView: NSView {
         }
     }
 
+    private func isCursorOverFrog() -> Bool {
+        guard let win = window else { return false }
+        let mouseScreen = NSEvent.mouseLocation
+        let winPt = win.convertPoint(fromScreen: mouseScreen)
+        let p = convert(winPt, from: nil)
+        let r = NSRect(x: (winWidth - frogSize) / 2.0, y: frogTop, width: frogSize, height: frogSize)
+        return r.contains(p)
+    }
+
     private func currentIdleGeometry() -> (dst: NSRect, scaleX: CGFloat, scaleY: CGFloat) {
         let size = frogSize
         let breath = sin(CGFloat(tickN) * 0.14)
-        let strollHop = strollStepsLeft > 0 ? abs(sin(CGFloat(strollStepsLeft) * 0.55)) * 7.0 * sizeScale : 0.0
         let scaleX = 1.0 + 0.010 * breath + springPos
         let scaleY = 1.0 - 0.008 * breath - springPos * 0.85
         let drawW = size * scaleX
         let drawH = size * scaleY
         let anchorX = winWidth / 2.0
-        let anchorY = frogBottom - strollHop
+        let anchorY = frogBottom
         let dst = NSRect(x: anchorX - drawW / 2.0, y: anchorY - drawH, width: drawW, height: drawH)
         return (dst, scaleX, scaleY)
     }
@@ -472,7 +663,7 @@ final class PetView: NSView {
         strollStepsLeft -= 1
         guard let win = window else { return }
         let origin = win.frame.origin
-        let stepX = strollDir * 2.2 * sizeScale
+        let stepX = strollDir * 2.6 * sizeScale
         let candidate = NSPoint(x: origin.x + stepX, y: origin.y)
         let clamped = clampedWindowOrigin(candidate)
         if abs(clamped.x - origin.x) < 0.5 {
@@ -491,12 +682,42 @@ final class PetView: NSView {
         }
     }
 
-    // MARK: - 拖放文件支持（随动态形变精确命中）
+    private func enterPeekMode() {
+        guard let win = window else { return }
+        strollStepsLeft = 0
+        confirmTitle = ""
+        confirmSubtitle = ""
+        bubbleText = ""
+        let vf = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        var ny = win.frame.origin.y
+        if ny + winHeight > vf.maxY { ny = vf.maxY - winHeight }
+        if ny < vf.minY { ny = vf.minY }
+        win.setFrameOrigin(NSPoint(x: vf.maxX - winWidth, y: ny))
+        win.orderFrontRegardless()
+        setState(.peek)
+        needsDisplay = true
+    }
+
+    private func unpeekToIdle() {
+        guard let win = window else { return }
+        let vf = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let newX = vf.maxX - winWidth - 30.0 * sizeScale
+        win.setFrameOrigin(NSPoint(x: newX, y: win.frame.origin.y))
+        setState(.idle)
+        springPos = -0.06
+        springVel = 0.34
+        needsDisplay = true
+    }
+
+    // MARK: - 拖放文件支持
 
     private func isOpaqueOnFrog(_ pointInWindow: NSPoint) -> Bool {
         let p = convert(pointInWindow, from: nil)
-        let frogRect = currentIdleGeometry().dst
+        let frogRect = (st == .peek)
+            ? NSRect(x: winWidth - frogSize, y: frogTop, width: frogSize, height: frogSize)
+            : currentIdleGeometry().dst
         guard frogRect.contains(p) else { return false }
+        if st != .idle { return true }
         guard let rep = idleBitmapRep, rep.pixelsWide > 0, rep.pixelsHigh > 0 else {
             return true
         }
@@ -510,8 +731,12 @@ final class PetView: NSView {
         return true
     }
 
+    private func canAcceptDropNow() -> Bool {
+        return st == .idle || st == .rest || st == .peek || st == .sad
+    }
+
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
-        guard st == .idle, isOpaqueOnFrog(sender.draggingLocation) else { return [] }
+        guard canAcceptDropNow(), isOpaqueOnFrog(sender.draggingLocation) else { return [] }
         let urls = extractRawFileURLs(sender)
         guard urls.count == 1, Self.existsPath(urls[0].path) else { return [] }
         let mask = sender.draggingSourceOperationMask
@@ -529,13 +754,16 @@ final class PetView: NSView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard st == .idle, isOpaqueOnFrog(sender.draggingLocation) else { return false }
+        guard canAcceptDropNow(), isOpaqueOnFrog(sender.draggingLocation) else { return false }
         let urls = extractRawFileURLs(sender)
         if urls.count > 1 {
-            showTemporaryBubble("一次只能吃一个文件哦～", durationMs: 2200)
+            if st == .idle {
+                showTemporaryBubble("一次只能吃一个文件哦～", durationMs: 2200)
+            }
             return false
         }
         guard urls.count == 1, Self.existsPath(urls[0].path) else { return false }
+        if st != .idle { setState(.idle) }
         bubbleText = ""
         confirmEat(urls[0].path)
         return true
@@ -550,7 +778,7 @@ final class PetView: NSView {
         return urls.filter { $0.isFileURL }
     }
 
-    // MARK: - 鼠标交互与右键菜单
+    // MARK: - 鼠标交互与共享菜单
 
     override func mouseDown(with event: NSEvent) {
         if st == .throwOut || st == .deleting { return }
@@ -570,10 +798,14 @@ final class PetView: NSView {
             moved = true
             doubleClickWorkItem?.cancel()
             doubleClickWorkItem = nil
+            if st == .peek || st == .rest {
+                setState(.idle)
+            }
         }
         if moved {
             let candidate = NSPoint(x: downWin.x + dx, y: downWin.y + dy)
             window?.setFrameOrigin(clampedWindowOrigin(candidate))
+            needsDisplay = true
         }
     }
 
@@ -596,7 +828,6 @@ final class PetView: NSView {
         let clampedCenterY = min(max(center.y, vf.minY + 40.0), vf.maxY - 40.0)
         var outX = clampedCenterX - frogCenterOffsetX
         var outY = clampedCenterY - frogCenterOffsetY
-        // 保证窗口顶部（确认卡片区域）不超出屏幕顶部可视区域
         if outY + winHeight > vf.maxY {
             outY = vf.maxY - winHeight
         }
@@ -634,6 +865,18 @@ final class PetView: NSView {
                     return
                 }
             }
+            return
+        }
+        if st == .peek {
+            unpeekToIdle()
+            return
+        }
+        if st == .rest || st == .sad {
+            setState(.idle)
+            bubbleText = ""
+            springPos = 0.07
+            springVel = -0.32
+            needsDisplay = true
             return
         }
         if st == .idle {
@@ -677,20 +920,38 @@ final class PetView: NSView {
         }
     }
 
-    override func rightMouseUp(with event: NSEvent) {
-        guard st != .throwOut && st != .deleting else { return }
-        let menu = NSMenu(title: "奶蛙菜单")
+    func populateMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
         menu.autoenablesItems = false
 
+        let isVisible = window?.isVisible ?? true
+        let visItem = NSMenuItem(title: isVisible ? "隐藏到菜单栏" : "显示奶蛙", action: #selector(menuToggleVisible), keyEquivalent: "")
+        visItem.target = self
+        menu.addItem(visItem)
+
+        let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad)
         let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
-        feedItem.isEnabled = (st == .idle)
+        feedItem.isEnabled = canInteract
         menu.addItem(feedItem)
 
-        let laughItem = NSMenuItem(title: "捧腹大笑！", action: #selector(menuLaughNow), keyEquivalent: "")
-        laughItem.target = self
-        laughItem.isEnabled = (st == .idle)
-        menu.addItem(laughItem)
+        let actSub = NSMenu(title: "动作表演")
+        actSub.autoenablesItems = false
+        for (title, sel) in [
+            ("捧腹大笑！", #selector(menuLaughNow)),
+            ("躺平休息", #selector(menuRestPose)),
+            ("右贴边探头", #selector(menuPeekPose)),
+            ("恢复站立", #selector(menuIdlePose))
+        ] {
+            let ai = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            ai.target = self
+            ai.isEnabled = canInteract
+            actSub.addItem(ai)
+        }
+        let actRoot = NSMenuItem(title: "动作表演", action: nil, keyEquivalent: "")
+        actRoot.submenu = actSub
+        actRoot.isEnabled = canInteract
+        menu.addItem(actRoot)
 
         menu.addItem(.separator())
 
@@ -698,6 +959,11 @@ final class PetView: NSView {
         strollItem.target = self
         strollItem.state = autoStroll ? .on : .off
         menu.addItem(strollItem)
+
+        let finderItem = NSMenuItem(title: "访达右键「喂给奶娃吃」", action: #selector(menuToggleFinderService), keyEquivalent: "")
+        finderItem.target = self
+        finderItem.state = Self.isFinderServiceInstalled() ? .on : .off
+        menu.addItem(finderItem)
 
         let autoItem = NSMenuItem(title: "吃完后旋转飞走退出", action: #selector(menuToggleAutoThrow), keyEquivalent: "")
         autoItem.target = self
@@ -727,20 +993,55 @@ final class PetView: NSView {
         let quitItem = NSMenuItem(title: "退出", action: #selector(menuQuit), keyEquivalent: "")
         quitItem.target = self
         menu.addItem(quitItem)
+    }
 
+    override func rightMouseUp(with event: NSEvent) {
+        guard st != .throwOut && st != .deleting else { return }
+        let menu = NSMenu(title: "奶蛙菜单")
+        populateMenu(menu)
         NSMenu.popUpContextMenu(menu, with: event, for: self)
     }
 
+    @objc private func menuToggleVisible() {
+        guard let win = window else { return }
+        if win.isVisible {
+            win.orderOut(nil)
+        } else {
+            showFromStatusBar()
+        }
+    }
+
     @objc private func menuAskFile() {
+        showFromStatusBar()
         if st == .idle {
             askFile()
         }
     }
 
     @objc private func menuLaughNow() {
+        showFromStatusBar()
         if st == .idle {
             goLaugh(fromEating: false)
         }
+    }
+
+    @objc private func menuRestPose() {
+        showFromStatusBar()
+        strollStepsLeft = 0
+        bubbleText = ""
+        setState(.rest)
+        needsDisplay = true
+    }
+
+    @objc private func menuPeekPose() {
+        enterPeekMode()
+    }
+
+    @objc private func menuIdlePose() {
+        showFromStatusBar()
+        setState(.idle)
+        bubbleText = ""
+        needsDisplay = true
     }
 
     @objc private func menuToggleStroll() {
@@ -748,14 +1049,28 @@ final class PetView: NSView {
         if !autoStroll {
             strollStepsLeft = 0
         }
-        if st == .idle {
+        if st == .idle && (window?.isVisible ?? false) {
             showTemporaryBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", durationMs: 2000)
+        }
+    }
+
+    @objc private func menuToggleFinderService() {
+        let next = !Self.isFinderServiceInstalled()
+        let ok = Self.setFinderService(installed: next)
+        if st == .idle && (window?.isVisible ?? false) {
+            if !ok {
+                showTemporaryBubble("配置访达右键失败…", durationMs: 2200)
+            } else if next {
+                showTemporaryBubble("已安装！在访达右键文件\n选「快速操作 → 喂给奶娃吃」～", durationMs: 2800)
+            } else {
+                showTemporaryBubble("已移除访达右键「喂给奶娃吃」", durationMs: 2000)
+            }
         }
     }
 
     @objc private func menuToggleAutoThrow() {
         autoThrowAfterEat.toggle()
-        if st == .idle {
+        if st == .idle && (window?.isVisible ?? false) {
             let msg = autoThrowAfterEat ? "好嘞～下次吃完就飞走！" : "好嘞～吃完会留在桌面陪你！"
             showTemporaryBubble(msg, durationMs: 2000)
         }
@@ -776,11 +1091,13 @@ final class PetView: NSView {
         let newOrigin = clampedWindowOrigin(NSPoint(x: oldBottomCenter.x - newW / 2.0, y: oldBottomCenter.y - (newH - frogBottom)))
         win.setFrame(NSRect(origin: newOrigin, size: NSSize(width: newW, height: newH)), display: true)
         frame = NSRect(x: 0, y: 0, width: newW, height: newH)
-        needsDisplay = true
+        if st == .peek { enterPeekMode() }
+        else { needsDisplay = true }
     }
 
     @objc private func menuThrowNow() {
         guard st != .throwOut && st != .deleting else { return }
+        showFromStatusBar()
         playSound(sdLaugh)
         goThrow()
     }
@@ -822,8 +1139,9 @@ final class PetView: NSView {
             return
         }
 
-        setState(.idle)
-        showTemporaryBubble("那好吧…\n下次记得喂我。", durationMs: 1700)
+        setState(.sad)
+        bubbleText = "那好吧…委屈巴巴…"
+        needsDisplay = true
     }
 
     private static func sanitizeText(_ text: String) -> String {
@@ -874,8 +1192,9 @@ final class PetView: NSView {
         targetIcon = nil
         confirmTitle = ""
         confirmSubtitle = ""
-        setState(.idle)
-        showTemporaryBubble("哼，那我就不吃了～", durationMs: 1500)
+        setState(.sad)
+        bubbleText = "哼…那我也不吃了…"
+        needsDisplay = true
     }
 
     private func startEat() {
@@ -915,13 +1234,14 @@ final class PetView: NSView {
                     self.confirmedIdentity = nil
                     if let error = error {
                         self.targetIcon = nil
-                        self.setState(.idle)
+                        self.setState(.sad)
                         let nsErr = error as NSError
                         if nsErr.code == NSFileNoSuchFileError || nsErr.code == NSFileReadNoSuchFileError {
-                            self.showTemporaryBubble("找不到这个文件了…", durationMs: 2400)
+                            self.bubbleText = "找不到这个文件了…"
                         } else {
-                            self.showTemporaryBubble("咬不动它…\n可能没有权限哦。", durationMs: 2600)
+                            self.bubbleText = "咬不动它…可能没权限。"
                         }
+                        self.needsDisplay = true
                         return
                     }
                     self.setState(.chew)
@@ -1008,54 +1328,74 @@ final class PetView: NSView {
         let size = frogSize
         var img = imgIdle!
         var drawEyes = false
+        var flipX = false
         var scaleX: CGFloat = 1.0
         var scaleY: CGFloat = 1.0
         var offsetY: CGFloat = 0.0
         var deg: CGFloat = 0.0
 
-        switch st {
-        case .idle:
-            if isBlinking {
-                img = imgBlink
-            } else {
-                img = imgIdleNoPupil
-                drawEyes = true
-            }
-            let breath = sin(CGFloat(tickN) * 0.14)
-            let strollHop = strollStepsLeft > 0 ? abs(sin(CGFloat(strollStepsLeft) * 0.55)) * 7.0 * sizeScale : 0.0
-            scaleX = 1.0 + 0.010 * breath + springPos
-            scaleY = 1.0 - 0.008 * breath - springPos * 0.85
-            offsetY = -strollHop
-        case .dialog:
-            img = imgIdle
-        case .confirm, .eat, .deleting:
-            img = imgMouth
-            let pulse = st == .eat ? sin(CGFloat(elapsedMs()) * 0.015) * 0.025 : 0.0
-            scaleX = 1.02 + pulse
-            scaleY = 0.99 - pulse
-        case .chew:
-            img = (chewN % 2 == 0) ? imgChew : imgBlink
-            let phase = sin(CGFloat(elapsedMs()) * 0.022)
-            scaleX = 1.0 + 0.040 * phase
-            scaleY = 1.0 - 0.036 * phase
-            offsetY = -abs(phase) * 5.0 * sizeScale
-        case .laugh:
-            let el = elapsedMs()
-            img = laughImageForElapsed(el)
-            let phase = sin(CGFloat(el) * 0.025)
-            scaleX = 1.0 + 0.025 * abs(phase)
-            scaleY = 1.0 - 0.022 * abs(phase)
-            deg = el < 1820 ? phase * 3.5 : 0.0
-            offsetY = el < 1820 ? -abs(phase) * 6.0 * sizeScale : 0.0
-        case .throwOut:
-            img = imgLaughs[min(2, imgLaughs.count - 1)]
-            deg = CGFloat((rotIdx * 13) % 360)
-        }
-
         NSGraphicsContext.current?.imageInterpolation = .high
         let hints: [NSImageRep.HintKey: Any] = [
             .interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)
         ]
+
+        if dragging && moved {
+            img = imgHold
+            deg = sin(CGFloat(tickN) * 0.28) * 4.0
+        } else {
+            switch st {
+            case .idle:
+                if strollStepsLeft > 0 && !isCursorOverFrog() {
+                    img = imgWalks[(tickN / 4) % 8]
+                    flipX = (strollDir > 0)
+                } else {
+                    if isBlinking {
+                        img = imgBlink
+                    } else {
+                        img = imgIdleNoPupil
+                        drawEyes = true
+                    }
+                    let breath = sin(CGFloat(tickN) * 0.14)
+                    scaleX = 1.0 + 0.010 * breath + springPos
+                    scaleY = 1.0 - 0.008 * breath - springPos * 0.85
+                }
+            case .dialog:
+                img = imgIdle
+            case .rest:
+                img = imgRest
+                let breath = sin(CGFloat(tickN) * 0.08)
+                scaleX = 1.0 + 0.012 * breath
+                scaleY = 1.0 - 0.012 * breath
+            case .sad:
+                img = imgSad
+            case .peek:
+                let dst = NSRect(x: winWidth - size, y: frogBottom - size, width: size, height: size)
+                imgPeek.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
+                return
+            case .confirm, .eat, .deleting:
+                img = imgMouth
+                let pulse = st == .eat ? sin(CGFloat(elapsedMs()) * 0.015) * 0.025 : 0.0
+                scaleX = 1.02 + pulse
+                scaleY = 0.99 - pulse
+            case .chew:
+                img = (chewN % 2 == 0) ? imgChew : imgBlink
+                let phase = sin(CGFloat(elapsedMs()) * 0.022)
+                scaleX = 1.0 + 0.040 * phase
+                scaleY = 1.0 - 0.036 * phase
+                offsetY = -abs(phase) * 5.0 * sizeScale
+            case .laugh:
+                let el = elapsedMs()
+                img = laughImageForElapsed(el)
+                let phase = sin(CGFloat(el) * 0.025)
+                scaleX = 1.0 + 0.025 * abs(phase)
+                scaleY = 1.0 - 0.022 * abs(phase)
+                deg = el < 1820 ? phase * 3.5 : 0.0
+                offsetY = el < 1820 ? -abs(phase) * 6.0 * sizeScale : 0.0
+            case .throwOut:
+                img = imgLaughs[min(2, imgLaughs.count - 1)]
+                deg = CGFloat((rotIdx * 13) % 360)
+            }
+        }
 
         if st == .throwOut {
             let cx = winWidth / 2.0
@@ -1098,7 +1438,7 @@ final class PetView: NSView {
             }
         }
 
-        if abs(deg) < 0.01 {
+        if abs(deg) < 0.01 && !flipX {
             let dst = NSRect(
                 x: anchorX - drawW / 2.0,
                 y: anchorY - drawH,
@@ -1112,7 +1452,8 @@ final class PetView: NSView {
             NSGraphicsContext.saveGraphicsState()
             let xform = NSAffineTransform()
             xform.translateX(by: cx, yBy: cy)
-            xform.rotate(byDegrees: deg)
+            if abs(deg) >= 0.01 { xform.rotate(byDegrees: deg) }
+            if flipX { xform.scaleX(by: -1.0, yBy: 1.0) }
             xform.concat()
             let dst = NSRect(x: -drawW / 2.0, y: -drawH / 2.0, width: drawW, height: drawH)
             drawBodyAndEyes(dst)
@@ -1305,9 +1646,11 @@ final class PetView: NSView {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var window: PetWindow?
     private var petView: PetView?
+    private var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
     private var pendingURLs: [URL] = []
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -1337,6 +1680,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if paths.count > 1 { return (nil, "一次只能吃一个文件哦～") }
         let expanded = (paths[0] as NSString).expandingTildeInPath
         return (expanded, nil)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        petView?.populateMenu(menu)
+    }
+
+    private func setupStatusBar(_ view: PetView) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let btn = item.button {
+            if let url = view.resourceURL("idle", ext: "png"), let img = NSImage(contentsOf: url) {
+                img.size = NSSize(width: 18, height: 18)
+                btn.image = img
+            } else {
+                btn.title = "🐸"
+            }
+            btn.toolTip = "奶蛙桌宠 & 文件删除器"
+        }
+        let menu = NSMenu(title: "奶蛙菜单")
+        menu.delegate = self
+        item.menu = menu
+        self.statusItem = item
+        self.statusMenu = menu
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -1376,6 +1741,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         self.window = win
         self.petView = view
+        setupStatusBar(view)
         view.start()
     }
 }
