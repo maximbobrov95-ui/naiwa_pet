@@ -1,0 +1,77 @@
+name: Build macOS & Windows Apps
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & Swift version
+        run: |
+          xcodebuild -version || true
+          swiftc --version
+
+      - name: Build Universal macOS App
+        run: |
+          chmod +x build_mac.sh
+          ./build_mac.sh
+
+      - name: Verify packaged ZIP contents and signature
+        run: |
+          VERIFY_DIR="$(mktemp -d)"
+          ditto -x -k dist/naiwa-file-deleter-macos.zip "$VERIFY_DIR"
+          APP_PATH="$VERIFY_DIR/奶蛙文件删除器.app"
+          test -f "$APP_PATH/Contents/Resources/AppIcon.icns"
+          lipo -info "$APP_PATH/Contents/MacOS/NaiwaFileDeleter" | grep -E "arm64.*x86_64|x86_64.*arm64"
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          rm -rf "$VERIFY_DIR"
+
+      - name: Upload macOS App Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: naiwa-file-deleter-macos
+          path: dist/naiwa-file-deleter-macos.zip
+          if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Windows Exe
+        shell: cmd
+        run: build_win.bat
+
+      - name: Verify Windows Artifact and ZIP SHA-256
+        shell: pwsh
+        run: |
+          $exePath = "dist\奶娃文件删除器.exe"
+          $zipPath = "dist\naiwa-file-deleter-windows.zip"
+          if (-not (Test-Path $exePath)) { throw "Missing Windows exe" }
+          if (-not (Test-Path $zipPath)) { throw "Missing Windows zip" }
+          $tmpDir = Join-Path $env:RUNNER_TEMP "verify_win_zip"
+          if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
+          Expand-Archive -Path $zipPath -DestinationPath $tmpDir -Force
+          $zipExe = Join-Path $tmpDir "奶娃文件删除器.exe"
+          if (-not (Test-Path $zipExe)) { throw "Missing exe inside ZIP" }
+          $h1 = (Get-FileHash $exePath -Algorithm SHA256).Hash
+          $h2 = (Get-FileHash $zipExe -Algorithm SHA256).Hash
+          if ($h1 -ne $h2) { throw "SHA256 mismatch: $h1 != $h2" }
+          Write-Host "Verified Windows EXE & ZIP SHA-256: $h1"
+
+      - name: Upload Windows Exe Zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: naiwa-file-deleter-windows
+          path: dist/naiwa-file-deleter-windows.zip
+          if-no-files-found: error
