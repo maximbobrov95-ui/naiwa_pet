@@ -31,6 +31,12 @@ enum PetState {
     case flip
     case love
     case dizzy
+    case handDance
+    case seqPose
+    case seqAngry
+    case seqPhone
+    case feedCheer
+    case sleepFlat
 }
 
 private final class CustomRoleSet {
@@ -150,6 +156,7 @@ final class PetView: NSView {
     private var imgLookListen: NSImage!
     private var imgPoint: NSImage!
     private var imgPeace: NSImage!
+    private var imgIdleBelly: NSImage!
     private var imgLaughs: [NSImage] = []
     private var imgWalks: [NSImage] = []
     private var imgLooks: [NSImage] = []
@@ -158,6 +165,13 @@ final class PetView: NSView {
     private var imgClaps: [NSImage] = []
     private var imgThinks: [NSImage] = []
     private var imgDances: [NSImage] = []
+    private var imgHandDances: [NSImage] = []
+    private var imgSeqPose: NSImage!
+    private var imgSeqAngry: NSImage!
+    private var imgSeqPhone: NSImage!
+    private var imgFeedCheer: NSImage!
+    private var imgSleepLies: [NSImage] = []
+    private var imgSleepFlat: NSImage!
     private var imgNaishuIdle: NSImage!
     private var imgNaishuHello: NSImage!
     private var imgNaishuActs: [NSImage] = []
@@ -183,6 +197,7 @@ final class PetView: NSView {
     private var sdNaidanVoice: NSSound?
     private var sdNaijiVoice: NSSound?
     private var sdNaijiMusic: NSSound?
+    private var sdHandDanceBgm: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -224,6 +239,7 @@ final class PetView: NSView {
     private var laughFromEating: Bool = false
     private var laughShortOnly: Bool = false
     private var naijiMusicActive: Bool = false
+    private var handDanceBgmActive: Bool = false
 
     // 转头与盯人 / 随机情绪
     private var facingRight: Bool = false
@@ -277,6 +293,7 @@ final class PetView: NSView {
     private let soundMutedKey = "soundMuted"
     private static let alwaysOnTopKey = "alwaysOnTop"
     private let activeRoleKey = "activeRole"
+    private let idlePoseKey = "petIdlePose"
     private let chaseMouseKey = "chaseMouseMode"
     private let waterReminderKey = "waterReminderEnabled"
     private let statsDateKey = "statsDate"
@@ -362,6 +379,14 @@ final class PetView: NSView {
         set { UserDefaults.standard.set(newValue, forKey: Self.alwaysOnTopKey) }
     }
 
+    private var idlePose: String {
+        get {
+            let v = UserDefaults.standard.string(forKey: idlePoseKey) ?? "crossed"
+            return (v == "belly") ? "belly" : "crossed"
+        }
+        set { UserDefaults.standard.set((newValue == "belly") ? "belly" : "crossed", forKey: idlePoseKey) }
+    }
+
     static func readBoundedScale() -> CGFloat {
         if let num = UserDefaults.standard.object(forKey: sizeScaleKey) as? NSNumber {
             let v = num.doubleValue
@@ -416,6 +441,14 @@ final class PetView: NSView {
         imgClaps = (1...4).map { loadOptionalImage("clap\($0)", ext: "png", fallback: imgLookFront) }
         imgThinks = (1...4).map { loadOptionalImage("think\($0)", ext: "png", fallback: imgLookFront) }
         imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
+        imgIdleBelly = loadOptionalImage("idle_belly", ext: "png", fallback: imgLooks[0])
+        imgHandDances = (1...16).map { i in loadOptionalImage("hand_dance\(i)", ext: "png", fallback: imgDances[(i - 1) % 6]) }
+        imgSeqPose = loadOptionalImage("seq_pose", ext: "png", fallback: imgLookFront)
+        imgSeqAngry = loadOptionalImage("seq_angry", ext: "png", fallback: imgSad)
+        imgSeqPhone = loadOptionalImage("seq_phone", ext: "png", fallback: imgLookListen)
+        imgFeedCheer = loadOptionalImage("feed_cheer", ext: "png", fallback: imgDances[0])
+        imgSleepLies = (1...4).map { i in loadOptionalImage("sleep_lie\(i)", ext: "png", fallback: imgRest) }
+        imgSleepFlat = loadOptionalImage("sleep_flat", ext: "png", fallback: imgRest)
 
         imgNaishuIdle = loadOptionalImage("naishu_idle", ext: "png", fallback: imgIdle)
         imgNaishuHello = loadOptionalImage("naishu_hello", ext: "png", fallback: imgNaishuIdle)
@@ -451,6 +484,7 @@ final class PetView: NSView {
             sdNaijiMusic = extSnd
         } else {
             sdNaijiMusic = loadSound("naiji_music", ext: "wav")
+        sdHandDanceBgm = loadSound("hand_dance_bgm", ext: "wav")
         }
 
         loadPersistedStats()
@@ -754,7 +788,7 @@ open -a "$APP_PATH" "$@"
         }
         if st == .peek {
             unpeekToIdle()
-        } else if st == .rest || st == .cry {
+        } else if st == .rest || st == .sleepFlat || st == .cry {
             setState(.idle)
             springPos = -0.06
             springVel = 0.32
@@ -805,6 +839,13 @@ open -a "$APP_PATH" "$@"
         return (ProcessInfo.processInfo.systemUptime - t0) * 1000.0
     }
 
+    private static func isPoseState(_ s: PetState) -> Bool {
+        return s == .rest || s == .sleepFlat || s == .peek || s == .sad ||
+            s == .wave || s == .clap || s == .dance || s == .think || s == .peace ||
+            s == .cry || s == .snack || s == .flip || s == .love || s == .dizzy ||
+            s == .handDance || s == .seqPose || s == .seqAngry || s == .seqPhone || s == .feedCheer
+    }
+
     private func setState(_ newState: PetState) {
         doubleClickWorkItem?.cancel()
         doubleClickWorkItem = nil
@@ -816,6 +857,10 @@ open -a "$APP_PATH" "$@"
         if naijiMusicActive && newState != .dance {
             naijiMusicActive = false
             sdNaijiMusic?.stop()
+        }
+        if handDanceBgmActive && newState != .handDance && newState != .seqPhone {
+            handDanceBgmActive = false
+            sdHandDanceBgm?.stop()
         }
         st = newState
         t0 = ProcessInfo.processInfo.systemUptime
@@ -849,7 +894,7 @@ open -a "$APP_PATH" "$@"
         }
         if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
             bubbleClearTick = -1
-            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
+            if st == .idle || Self.isPoseState(st) {
                 bubbleText = ""
                 needsDisplay = true
             }
@@ -961,6 +1006,33 @@ open -a "$APP_PATH" "$@"
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
             if st == .rest || tickN % 2 == 0 { redraw = true }
+
+        case .handDance:
+            if elapsedMs() > 8000 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .seqPose:
+            if elapsedMs() > 2200 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .seqAngry:
+            if elapsedMs() > 2600 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .seqPhone:
+            let el = elapsedMs()
+            if el >= 1800 && el - 25.0 < 1800 {
+                showTemporaryBubble("舞群已炸开！全体起舞～♪", durationMs: 4000, force: true)
+            }
+            if el > 8000 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .feedCheer:
+            if elapsedMs() > 3200 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .sleepFlat:
+            redraw = true
 
         case .snack:
             let el = elapsedMs()
@@ -1551,6 +1623,7 @@ open -a "$APP_PATH" "$@"
         if strollStepsLeft > 0 && !isCursorOverFrog() {
             return (imgWalks[(tickN / 4) % 8], strollDir > 0)
         }
+        if idlePose == "belly" && (lookMode == 0 || lookMode == 1) { return (imgIdleBelly, facingRight) }
         if lookMode == 1 { return (imgLookFront, facingRight) }
         if lookMode == 2 { return (imgLookListen, facingRight) }
         if lookMode == 3 { return (imgLooks[glanceIdx % imgLooks.count], facingRight) }
@@ -1572,11 +1645,17 @@ open -a "$APP_PATH" "$@"
             targetImg = (active.image === imgIdleNoPupil) ? imgIdle : active.image
             isFlippedX = active.flipX
         case .rest: targetImg = imgRest
+        case .sleepFlat: targetImg = (elapsedMs() < 900) ? imgSleepLies[min(3, Int(elapsedMs() / 225.0))] : imgSleepFlat
         case .peek: targetImg = imgPeek
         case .sad, .cry: targetImg = imgSad
         case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]
         case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]
         case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]
+        case .handDance: targetImg = imgHandDances[(tickN / 3) % imgHandDances.count]
+        case .seqPose: targetImg = imgSeqPose
+        case .seqAngry: targetImg = imgSeqAngry
+        case .seqPhone: targetImg = (elapsedMs() < 1800) ? imgSeqPhone : imgHandDances[(tickN / 3) % imgHandDances.count]
+        case .feedCheer: targetImg = imgFeedCheer
         case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]
         case .peace: targetImg = imgPeace
         case .snack: targetImg = (elapsedMs() < 520) ? imgMouth : imgChew
@@ -1603,8 +1682,7 @@ open -a "$APP_PATH" "$@"
     }
 
     private func canAcceptDropNow() -> Bool {
-        return st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy
+        return st == .idle || Self.isPoseState(st)
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -1707,7 +1785,7 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
+            if Self.isPoseState(st) {
                 setState(.idle)
             }
         }
@@ -1758,6 +1836,10 @@ open -a "$APP_PATH" "$@"
         if wasMoved {
             if let win = window, st == .idle {
                 let vf = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+                if win.frame.origin.x + winWidth / 2.0 >= vf.maxX - 62.0 * sizeScale || NSEvent.mouseLocation.x >= vf.maxX - 28.0 {
+                    enterPeekMode()
+                    return
+                }
                 let groundOriginY = vf.minY + 26.0 * sizeScale
                 let flickedFast = (dragVyScreen > 9.5 || dragVyScreen < -11.5)
                 let droppedHigh = (win.frame.origin.y > groundOriginY + 110.0 * sizeScale && (dragVyScreen > 5.5 || dragVyScreen < -7.5))
@@ -1794,7 +1876,7 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
+        if Self.isPoseState(st) {
             setState(.idle)
             clearBubbleImmediate()
             springPos = 0.07
@@ -1923,6 +2005,53 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    private func startHandDance() {
+        strollStepsLeft = 0
+        setState(.handDance)
+        handDanceBgmActive = true
+        showTemporaryBubble("转手舞开启！BGM 响起来～♪", durationMs: 4000, force: true)
+        playSound(sdHandDanceBgm)
+        needsDisplay = true
+    }
+
+    private func startSeqPose() {
+        strollStepsLeft = 0
+        setState(.seqPose)
+        showTemporaryBubble("起势——蓄力中…别惹本蛙！", durationMs: 2200, force: true)
+        needsDisplay = true
+    }
+
+    private func startSeqAngry() {
+        strollStepsLeft = 0
+        setState(.seqAngry)
+        showTemporaryBubble("忍不了了！本蛙要发火啦！！", durationMs: 2600, force: true)
+        needsDisplay = true
+    }
+
+    private func startSeqPhone() {
+        strollStepsLeft = 0
+        setState(.seqPhone)
+        handDanceBgmActive = true
+        showTemporaryBubble("喂？摇人！马上炸开舞群！！", durationMs: 1800, force: true)
+        playSound(sdHandDanceBgm)
+        needsDisplay = true
+    }
+
+    private func startFeedCheer() {
+        strollStepsLeft = 0
+        setState(.feedCheer)
+        playRoleGreet()
+        showTemporaryBubble("干饭成功！庆祝跳一支～♪", durationMs: 3000, force: true)
+        needsDisplay = true
+    }
+
+    private func startSleepFlat() {
+        strollStepsLeft = 0
+        setState(.sleepFlat)
+        showTemporaryBubble("彻底趴平开睡…Zzz…有事明天再说…", durationMs: 2400, force: true)
+        needsDisplay = true
+    }
+
     private func startThrowSnack() {
         strollStepsLeft = 0
         setState(.snack)
@@ -1982,8 +2111,7 @@ open -a "$APP_PATH" "$@"
         menu.autoenablesItems = false
 
         let isVisible = window?.isVisible ?? true
-        let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy)
+        let canInteract = (st == .idle || Self.isPoseState(st))
         let feedItem = NSMenuItem(title: "喂个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
@@ -2021,6 +2149,11 @@ open -a "$APP_PATH" "$@"
         actSub.autoenablesItems = false
         for (title, sel) in [
             ("招牌魔性舞蹈", #selector(menuDanceNow)),
+            ("转手舞（带BGM）", #selector(menuHandDanceNow)),
+            ("起势（第1阶段）", #selector(menuSeqPoseNow)),
+            ("愤怒（第2阶段）", #selector(menuSeqAngryNow)),
+            ("打电话·炸开舞群", #selector(menuSeqPhoneNow)),
+            ("喂食庆祝舞蹈", #selector(menuFeedCheerNow)),
             ("挥手打招呼", #selector(menuWaveNow)),
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
@@ -2039,6 +2172,7 @@ open -a "$APP_PATH" "$@"
         actSub.addItem(.separator())
         for (title, sel) in [
             ("躺平休息（Zzz）", #selector(menuRestPose)),
+            ("趴地睡觉（Zzz）", #selector(menuSleepFlatPose)),
             ("右贴边探头", #selector(menuPeekPose)),
             ("恢复站立", #selector(menuIdlePose))
         ] {
@@ -2137,15 +2271,41 @@ open -a "$APP_PATH" "$@"
 
         settingsSub.addItem(.separator())
 
+        let poseSubmenu = NSMenu(title: "待机站姿")
+        poseSubmenu.autoenablesItems = false
+        for (title, key) in [("抱胸站立", "crossed"), ("扶肚站立", "belly")] {
+            let pi = NSMenuItem(title: title, action: #selector(menuSetIdlePose(_:)), keyEquivalent: "")
+            pi.target = self
+            pi.representedObject = key
+            pi.state = (idlePose == key) ? .on : .off
+            poseSubmenu.addItem(pi)
+        }
+        let poseRoot = NSMenuItem(title: "待机站姿", action: nil, keyEquivalent: "")
+        poseRoot.submenu = poseSubmenu
+        settingsSub.addItem(poseRoot)
+
         let sizeSubmenu = NSMenu(title: "大小")
         sizeSubmenu.autoenablesItems = false
-        for (label, val) in [("小 (0.75x)", CGFloat(0.75)), ("中 (1.0x)", CGFloat(1.0)), ("大 (1.25x)", CGFloat(1.25))] {
+        let sizePresets: [(String, CGFloat)] = [
+            ("很小(50%)", 0.50), ("小号(65%)", 0.65), ("中号(80%)", 0.80), ("标准(95%)", 0.95),
+            ("大号(110%)", 1.10), ("加大(125%)", 1.25), ("特大(140%)", 1.40), ("最大(150%)", 1.50)
+        ]
+        for (label, val) in sizePresets {
             let si = NSMenuItem(title: label, action: #selector(menuChangeSize(_:)), keyEquivalent: "")
             si.target = self
             si.representedObject = NSNumber(value: Double(val))
-            si.state = abs(sizeScale - val) < 0.05 ? .on : .off
+            si.state = abs(sizeScale - val) < 0.025 ? .on : .off
             sizeSubmenu.addItem(si)
         }
+        sizeSubmenu.addItem(.separator())
+        let sizeUpItem = NSMenuItem(title: "放大 5%", action: #selector(menuSizeStepUp), keyEquivalent: "")
+        sizeUpItem.target = self
+        sizeUpItem.isEnabled = (sizeScale < 1.495)
+        sizeSubmenu.addItem(sizeUpItem)
+        let sizeDownItem = NSMenuItem(title: "缩小 5%", action: #selector(menuSizeStepDown), keyEquivalent: "")
+        sizeDownItem.target = self
+        sizeDownItem.isEnabled = (sizeScale > 0.505)
+        sizeSubmenu.addItem(sizeDownItem)
         let sizeRoot = NSMenuItem(title: "调整大小", action: nil, keyEquivalent: "")
         sizeRoot.submenu = sizeSubmenu
         settingsSub.addItem(sizeRoot)
@@ -2261,6 +2421,12 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    @objc private func menuHandDanceNow() { showFromStatusBar(); startHandDance() }
+    @objc private func menuSeqPoseNow() { showFromStatusBar(); startSeqPose() }
+    @objc private func menuSeqAngryNow() { showFromStatusBar(); startSeqAngry() }
+    @objc private func menuSeqPhoneNow() { showFromStatusBar(); startSeqPhone() }
+    @objc private func menuFeedCheerNow() { showFromStatusBar(); startFeedCheer() }
+
     @objc private func menuRestPose() {
         showFromStatusBar()
         strollStepsLeft = 0
@@ -2268,6 +2434,8 @@ open -a "$APP_PATH" "$@"
         showTemporaryBubble("困了困了…本蛙先躺平充会儿电，有活再喊我～", durationMs: 2200, force: true)
         needsDisplay = true
     }
+
+    @objc private func menuSleepFlatPose() { showFromStatusBar(); startSleepFlat() }
 
     @objc private func menuPeekPose() { enterPeekMode() }
 
@@ -2353,15 +2521,19 @@ open -a "$APP_PATH" "$@"
         resetToBottomRight()
     }
 
-    @objc private func menuChangeSize(_ sender: NSMenuItem) {
-        guard let num = sender.representedObject as? NSNumber else { return }
-        let rawVal = num.doubleValue
-        guard rawVal.isFinite else { return }
-        let newScale = min(1.5, max(0.5, CGFloat(rawVal)))
-        guard abs(newScale - sizeScale) > 0.01, let win = window else { return }
+    @objc private func menuSetIdlePose(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        idlePose = (key == "belly") ? "belly" : "crossed"
+        showTemporaryBubble(idlePose == "belly" ? "已切换为扶肚站立～" : "已切换为抱胸站立～", durationMs: 1500)
+        needsDisplay = true
+    }
+
+    private func applySizeScale(_ rawScale: CGFloat) {
+        let clamped = min(1.50, max(0.50, rawScale.isFinite ? rawScale : 1.0))
+        guard abs(clamped - sizeScale) > 0.005, let win = window else { return }
         let oldOrigin = win.frame.origin
         let oldBottomCenter = NSPoint(x: oldOrigin.x + winWidth / 2.0, y: oldOrigin.y + (winHeight - frogBottom))
-        sizeScale = newScale
+        sizeScale = clamped
         rebuildFonts()
         let newW = winWidth
         let newH = winHeight
@@ -2370,6 +2542,21 @@ open -a "$APP_PATH" "$@"
         frame = NSRect(x: 0, y: 0, width: newW, height: newH)
         if st == .peek { enterPeekMode() }
         else { needsDisplay = true }
+    }
+
+    @objc private func menuChangeSize(_ sender: NSMenuItem) {
+        guard let num = sender.representedObject as? NSNumber else { return }
+        applySizeScale(CGFloat(num.doubleValue))
+    }
+
+    @objc private func menuSizeStepUp() {
+        let next = min(1.50, ((sizeScale + 0.05) * 100.0).rounded() / 100.0)
+        applySizeScale(next)
+    }
+
+    @objc private func menuSizeStepDown() {
+        let next = max(0.50, ((sizeScale - 0.05) * 100.0).rounded() / 100.0)
+        applySizeScale(next)
     }
 
     @objc private func menuThrowNow() {
@@ -2756,6 +2943,58 @@ open -a "$APP_PATH" "$@"
                 let breath = sin(CGFloat(tickN) * 0.08)
                 scaleX = 1.0 + 0.012 * breath
                 scaleY = 1.0 - 0.012 * breath
+            case .handDance:
+                img = imgHandDances[(tickN / 3) % imgHandDances.count]
+                let phase = sin(CGFloat(elapsedMs()) * 0.016)
+                offsetY = -abs(phase) * 7.0 * sizeScale
+                scaleX = 1.0 + 0.03 * phase + springPos
+                scaleY = 1.0 - 0.028 * phase - springPos * 0.85
+            case .seqPose:
+                img = imgSeqPose
+                let breath = sin(CGFloat(elapsedMs()) * 0.014)
+                scaleX = 1.0 + 0.032 * breath + springPos
+                scaleY = 1.0 - 0.028 * breath - springPos * 0.85
+            case .seqAngry:
+                let el = elapsedMs()
+                img = imgSeqAngry
+                deg = sin(CGFloat(el) * 0.055) * 4.5
+                let pulse = sin(CGFloat(el) * 0.024)
+                scaleX = 1.03 + 0.025 * pulse + springPos
+                scaleY = 0.98 - 0.022 * pulse - springPos * 0.85
+            case .seqPhone:
+                let el = elapsedMs()
+                if el < 1800 {
+                    img = imgSeqPhone
+                    deg = sin(CGFloat(el) * 0.045) * 3.5
+                    scaleX = 1.0 + 0.018 * sin(CGFloat(el) * 0.02) + springPos
+                    scaleY = 1.0 - 0.015 * sin(CGFloat(el) * 0.02) - springPos * 0.85
+                } else {
+                    img = imgHandDances[(tickN / 3) % imgHandDances.count]
+                    let phase = sin(CGFloat(el) * 0.018)
+                    offsetY = -abs(phase) * 9.0 * sizeScale
+                    deg = sin(CGFloat(el) * 0.013) * 6.0
+                    scaleX = 1.0 + 0.038 * phase + springPos
+                    scaleY = 1.0 - 0.032 * phase - springPos * 0.85
+                }
+            case .feedCheer:
+                let el = elapsedMs()
+                img = imgFeedCheer
+                let phase = sin(CGFloat(el) * 0.018)
+                deg = sin(CGFloat(el) * 0.015) * 9.0
+                offsetY = -abs(phase) * 9.0 * sizeScale
+                scaleX = 1.0 + 0.03 * phase + springPos
+                scaleY = 1.0 - 0.028 * phase - springPos * 0.85
+            case .sleepFlat:
+                let el = elapsedMs()
+                if el < 900 {
+                    let idx = min(3, Int(el / 225.0))
+                    img = imgSleepLies[idx]
+                } else {
+                    img = imgSleepFlat
+                    let breath = sin(CGFloat(tickN) * 0.08)
+                    scaleX = 1.0 + 0.014 * breath
+                    scaleY = 1.0 - 0.014 * breath
+                }
             case .sad:
                 img = imgSad
             case .peek:
@@ -2901,14 +3140,21 @@ open -a "$APP_PATH" "$@"
 
         if st == .rest {
             drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
+        } else if st == .sleepFlat && elapsedMs() >= 900 {
+            drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.34)
         } else if st == .dance && naijiMusicActive {
             drawNaijiMusicAccents(cx: anchorX, topY: anchorY - drawH)
+        } else if st == .handDance || (st == .seqPhone && elapsedMs() >= 1800) {
+            drawFloatingNotes(cx: anchorX, topY: anchorY - drawH)
+            if st == .seqPhone {
+                drawPartySparkles(cx: anchorX, topY: anchorY - drawH)
+            }
         } else if st == .flip || st == .love || st == .dizzy {
             drawMiniEffects(cx: anchorX, topY: anchorY - drawH)
         }
     }
 
-    private func drawNaijiMusicAccents(cx: CGFloat, topY: CGFloat) {
+    private func drawFloatingNotes(cx: CGFloat, topY: CGFloat) {
         let el = elapsedMs()
         let s = sizeScale
         let notes = ["♪", "♫", "♪", "♫"]
@@ -2935,6 +3181,33 @@ open -a "$APP_PATH" "$@"
             str.draw(at: NSPoint(x: nx - sz.width / 2.0 + 1.2 * s, y: ny - sz.height / 2.0 + 1.2 * s), withAttributes: outlineAttrs)
             str.draw(at: NSPoint(x: nx - sz.width / 2.0, y: ny - sz.height / 2.0), withAttributes: fillAttrs)
         }
+    }
+
+    private func drawPartySparkles(cx: CGFloat, topY: CGFloat) {
+        let el = elapsedMs() - 1800.0
+        let s = sizeScale
+        let offsets: [(CGFloat, CGFloat)] = [(-54.0, 44.0), (54.0, 40.0), (-44.0, 96.0), (48.0, 92.0)]
+        for i in 0..<4 {
+            let rawP = CGFloat(el / 900.0) + CGFloat(i) / 4.0
+            let p = rawP - floor(rawP)
+            let alphaR = max(0.0, min(1.0, sin(p * .pi)))
+            if alphaR < 0.06 { continue }
+            let rOut = (9.0 + 3.5 * sin(CGFloat(tickN) * 0.45 + CGFloat(i))) * s
+            let sx = cx + offsets[i].0 * s
+            let sy = topY + offsets[i].1 * s - p * 18.0 * s
+            let sp = makeStarPath(cx: sx, cy: sy, rOut: rOut, rIn: rOut * 0.30, points: 4)
+            NSColor(srgbRed: 1.0, green: 224.0 / 255.0, blue: 72.0 / 255.0, alpha: alphaR * 0.92).setFill()
+            sp.fill()
+            NSColor.white.withAlphaComponent(alphaR * 0.92).setStroke()
+            sp.lineWidth = 1.4 * max(0.85, s)
+            sp.stroke()
+        }
+    }
+
+    private func drawNaijiMusicAccents(cx: CGFloat, topY: CGFloat) {
+        let el = elapsedMs()
+        let s = sizeScale
+        drawFloatingNotes(cx: cx, topY: topY)
 
         let bouncePhase = abs(sin(CGFloat(el) * 0.011))
         let br: CGFloat = 12.5 * s
@@ -3151,14 +3424,14 @@ open -a "$APP_PATH" "$@"
                 return actImgs[(tickN / 5) % actImgs.count]
             }
             return idleImg
-        case .summonWalk, .runAway, .dance, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack, .flip:
+        case .summonWalk, .runAway, .dance, .handDance, .feedCheer, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack, .flip, .seqAngry, .seqPhone:
             return actImgs[(tickN / 5) % actImgs.count]
         case .summonGreet:
             if let wave = waveOverride, elapsedMs() < 260 { return wave }
             return actImgs[(Int(elapsedMs() / 130.0)) % actImgs.count]
         case .wave, .peace, .love:
             return waveOverride ?? actImgs[(tickN / 5) % actImgs.count]
-        case .think, .dialog, .confirm:
+        case .think, .seqPose, .dialog, .confirm:
             return waveOverride ?? idleImg
         case .dizzy:
             return (dizzySkipSpin || elapsedMs() >= 1050.0) ? idleImg : actImgs[(tickN / 4) % actImgs.count]
@@ -3203,10 +3476,12 @@ open -a "$APP_PATH" "$@"
                 case .summonWalk, .runAway: return crs.frame("run\(((tickN / 3) % 6) + 1).png") ?? rawImg
                 case .wave: return crs.frame("wave\(((tickN / 5) % 4) + 1).png") ?? rawImg
                 case .clap: return crs.frame("clap\(((tickN / 5) % 4) + 1).png") ?? rawImg
-                case .dance: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
+                case .dance, .handDance, .feedCheer: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
                 case .laugh, .throwOut: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
-                case .rest: return crs.frame("rest.png") ?? rawImg
-                case .sad, .cry, .dizzy: return crs.frame("sad.png") ?? rawImg
+                case .rest, .sleepFlat: return crs.frame("rest.png") ?? rawImg
+                case .sad, .cry, .dizzy, .seqAngry: return crs.frame("sad.png") ?? rawImg
+                case .seqPose: return crs.frame("look_front.png") ?? rawImg
+                case .seqPhone: return (elapsedMs() < 1800) ? (crs.frame("look_front.png") ?? rawImg) : (crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg)
                 case .confirm: return crs.frame("point.png") ?? rawImg
                 case .peace: return crs.frame("peace.png") ?? rawImg
                 case .flip: return crs.frame("hold.png") ?? rawImg

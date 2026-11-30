@@ -111,6 +111,33 @@ if not exist dist mkdir dist
   /resource:assets\naidan_voice.wav,naidan_voice.wav ^
   /resource:assets\naiji_voice.wav,naiji_voice.wav ^
   /resource:assets\naiji_music.wav,naiji_music.wav ^
+  /resource:assets\idle_belly.png,idle_belly.png ^
+  /resource:assets\hand_dance1.png,hand_dance1.png ^
+  /resource:assets\hand_dance2.png,hand_dance2.png ^
+  /resource:assets\hand_dance3.png,hand_dance3.png ^
+  /resource:assets\hand_dance4.png,hand_dance4.png ^
+  /resource:assets\hand_dance5.png,hand_dance5.png ^
+  /resource:assets\hand_dance6.png,hand_dance6.png ^
+  /resource:assets\hand_dance7.png,hand_dance7.png ^
+  /resource:assets\hand_dance8.png,hand_dance8.png ^
+  /resource:assets\hand_dance9.png,hand_dance9.png ^
+  /resource:assets\hand_dance10.png,hand_dance10.png ^
+  /resource:assets\hand_dance11.png,hand_dance11.png ^
+  /resource:assets\hand_dance12.png,hand_dance12.png ^
+  /resource:assets\hand_dance13.png,hand_dance13.png ^
+  /resource:assets\hand_dance14.png,hand_dance14.png ^
+  /resource:assets\hand_dance15.png,hand_dance15.png ^
+  /resource:assets\hand_dance16.png,hand_dance16.png ^
+  /resource:assets\seq_pose.png,seq_pose.png ^
+  /resource:assets\seq_angry.png,seq_angry.png ^
+  /resource:assets\seq_phone.png,seq_phone.png ^
+  /resource:assets\feed_cheer.png,feed_cheer.png ^
+  /resource:assets\sleep_lie1.png,sleep_lie1.png ^
+  /resource:assets\sleep_lie2.png,sleep_lie2.png ^
+  /resource:assets\sleep_lie3.png,sleep_lie3.png ^
+  /resource:assets\sleep_lie4.png,sleep_lie4.png ^
+  /resource:assets\sleep_flat.png,sleep_flat.png ^
+  /resource:assets\hand_dance_bgm.wav,hand_dance_bgm.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (
