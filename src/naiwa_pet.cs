@@ -2286,7 +2286,7 @@ class Pet : Form
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
             st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack);
 
-        ToolStripMenuItem feedItem = new ToolStripMenuItem("喂它吃个文件…");
+        ToolStripMenuItem feedItem = new ToolStripMenuItem("喂个文件…");
         feedItem.Enabled = canInteract;
         feedItem.Click += delegate
         {
@@ -2296,7 +2296,7 @@ class Pet : Form
         };
         menu.Items.Add(feedItem);
 
-        ToolStripMenuItem snackItem = new ToolStripMenuItem("扔个虚拟小零食（不删文件）");
+        ToolStripMenuItem snackItem = new ToolStripMenuItem("投喂小零食");
         snackItem.Enabled = canInteract;
         snackItem.Click += delegate
         {
@@ -2305,18 +2305,18 @@ class Pet : Form
         };
         menu.Items.Add(snackItem);
 
-        ToolStripMenuItem roleRoot = new ToolStripMenuItem("切换家族角色");
+        ToolStripMenuItem roleRoot = new ToolStripMenuItem("切换角色");
         RefreshCustomRoles();
-        AddRoleMenuItem(roleRoot, "奶蛙（经典原版）", "naiwa");
-        AddRoleMenuItem(roleRoot, "奶粉（粉色奶蛙）", "naifen");
-        AddRoleMenuItem(roleRoot, "奶鼠（奶家原版）", "naishu");
-        AddRoleMenuItem(roleRoot, "奶狗（奶家原版）", "naigou");
-        AddRoleMenuItem(roleRoot, "奶蛋（奶家原版）", "naidan");
-        AddRoleMenuItem(roleRoot, "奶鸡（奶家原版）", "naiji");
+        AddRoleMenuItem(roleRoot, "奶蛙（经典）", "naiwa");
+        AddRoleMenuItem(roleRoot, "奶粉（粉色）", "naifen");
+        AddRoleMenuItem(roleRoot, "奶鼠", "naishu");
+        AddRoleMenuItem(roleRoot, "奶狗", "naigou");
+        AddRoleMenuItem(roleRoot, "奶蛋", "naidan");
+        AddRoleMenuItem(roleRoot, "奶鸡", "naiji");
         foreach (string cname in customRoles.Keys)
             AddRoleMenuItem(roleRoot, "自定义：" + cname, "custom:" + cname);
         roleRoot.DropDownItems.Add(new ToolStripSeparator());
-        ToolStripMenuItem openRoleDir = new ToolStripMenuItem("打开自定义角色文件夹（可放奶豆/奶粉）…");
+        ToolStripMenuItem openRoleDir = new ToolStripMenuItem("自定义角色目录…");
         openRoleDir.Click += delegate { OpenCustomCharactersFolder(); };
         roleRoot.DropDownItems.Add(openRoleDir);
         menu.Items.Add(roleRoot);
@@ -2398,7 +2398,7 @@ class Pet : Form
         };
         menu.Items.Add(strollItem);
 
-        ToolStripMenuItem chaseItem = new ToolStripMenuItem("逗宠模式（追着鼠标跑）");
+        ToolStripMenuItem chaseItem = new ToolStripMenuItem("逗宠追鼠标");
         chaseItem.Checked = chaseMouseMode;
         chaseItem.Click += delegate
         {
@@ -2409,10 +2409,10 @@ class Pet : Form
         };
         menu.Items.Add(chaseItem);
 
-        ToolStripMenuItem healthRoot = new ToolStripMenuItem("健康小助手");
+        ToolStripMenuItem healthRoot = new ToolStripMenuItem("健康提醒");
         string pomoLabel = (pomodoroEndMs > 0)
-            ? ("取消番茄钟（剩约 " + Math.Max(1, (int)Math.Ceiling((pomodoroEndMs - clock.ElapsedMilliseconds) / 60000.0)) + " 分钟）")
-            : "开启 25 分钟番茄钟";
+            ? ("取消番茄钟（剩" + Math.Max(1, (int)Math.Ceiling((pomodoroEndMs - clock.ElapsedMilliseconds) / 60000.0)) + "分）")
+            : "25分钟番茄钟";
         ToolStripMenuItem pomoItem = new ToolStripMenuItem(pomoLabel);
         pomoItem.Checked = (pomodoroEndMs > 0);
         pomoItem.Click += delegate
@@ -2431,7 +2431,7 @@ class Pet : Form
         };
         healthRoot.DropDownItems.Add(pomoItem);
 
-        ToolStripMenuItem waterItem = new ToolStripMenuItem("每 45 分钟久坐/喝水提醒");
+        ToolStripMenuItem waterItem = new ToolStripMenuItem("45分钟喝水提醒");
         waterItem.Checked = waterReminderEnabled;
         waterItem.Click += delegate
         {
@@ -2458,7 +2458,7 @@ class Pet : Form
         menu.Items.Add(bubbleItem);
 
         bool shellOn = IsExplorerContextMenuInstalled();
-        ToolStripMenuItem shellItem = new ToolStripMenuItem("右键文件菜单「召唤奶蛙删掉文件」");
+        ToolStripMenuItem shellItem = new ToolStripMenuItem("右键召唤删文件");
         shellItem.Checked = shellOn;
         shellItem.Click += delegate
         {
@@ -2469,7 +2469,7 @@ class Pet : Form
         };
         menu.Items.Add(shellItem);
 
-        ToolStripMenuItem runAwayItem = new ToolStripMenuItem("吃完哒哒跑走（召唤模式）");
+        ToolStripMenuItem runAwayItem = new ToolStripMenuItem("吃完跑走隐藏");
         runAwayItem.Checked = runAwayAfterEat;
         runAwayItem.Click += delegate
         {
@@ -2481,7 +2481,7 @@ class Pet : Form
         };
         menu.Items.Add(runAwayItem);
 
-        ToolStripMenuItem autoItem = new ToolStripMenuItem("吃完后旋转飞走退出");
+        ToolStripMenuItem autoItem = new ToolStripMenuItem("吃完飞走退出");
         autoItem.Checked = autoThrowAfterEat;
         autoItem.Click += delegate
         {
@@ -2495,7 +2495,7 @@ class Pet : Form
 
         menu.Items.Add(new ToolStripSeparator());
 
-        ToolStripMenuItem fsItem = new ToolStripMenuItem("全屏应用时自动隐藏");
+        ToolStripMenuItem fsItem = new ToolStripMenuItem("全屏自动隐藏");
         fsItem.Checked = autoHideFullscreen;
         fsItem.Click += delegate
         {
@@ -2536,7 +2536,7 @@ class Pet : Form
         };
         menu.Items.Add(loginItem);
 
-        ToolStripMenuItem resetItem = new ToolStripMenuItem("一键归位到右下角");
+        ToolStripMenuItem resetItem = new ToolStripMenuItem("归位右下角");
         resetItem.Enabled = (st != St.Throw && st != St.Deleting);
         resetItem.Click += delegate { ResetToBottomRight(); };
         menu.Items.Add(resetItem);
@@ -2547,7 +2547,7 @@ class Pet : Form
         AddSizeItem(sizeRoot, "大 (1.25x)", 1.25f);
         menu.Items.Add(sizeRoot);
 
-        ToolStripMenuItem throwItem = new ToolStripMenuItem("现在就旋转飞走！");
+        ToolStripMenuItem throwItem = new ToolStripMenuItem("旋转飞走！");
         throwItem.Enabled = (st != St.Throw && st != St.Deleting);
         throwItem.Click += delegate
         {
@@ -3455,7 +3455,7 @@ class Pet : Form
             sizeStr = (totalFreedBytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KB";
         else
             sizeStr = totalFreedBytes + " B";
-        return "干饭战绩：今日 " + todayDeletedCount + " 个 · 累计 " + totalDeletedCount + " 个（省 " + sizeStr + "）";
+        return "战绩：今" + todayDeletedCount + " 累计" + totalDeletedCount + " (" + sizeStr + ")";
     }
 
     void DrawSleepZzz(Graphics g, float sx, float sy)

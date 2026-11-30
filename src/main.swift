@@ -1810,33 +1810,33 @@ open -a "$APP_PATH" "$@"
 
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
             st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack)
-        let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
+        let feedItem = NSMenuItem(title: "喂个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
         menu.addItem(feedItem)
 
-        let snackItem = NSMenuItem(title: "扔个虚拟小零食（不删文件）", action: #selector(menuThrowSnack), keyEquivalent: "")
+        let snackItem = NSMenuItem(title: "投喂小零食", action: #selector(menuThrowSnack), keyEquivalent: "")
         snackItem.target = self
         snackItem.isEnabled = canInteract
         menu.addItem(snackItem)
 
-        let roleSub = NSMenu(title: "切换家族角色")
+        let roleSub = NSMenu(title: "切换角色")
         roleSub.autoenablesItems = false
         refreshCustomRoles()
-        addRoleMenuItem(roleSub, label: "奶蛙（经典原版）", roleKey: "naiwa")
-        addRoleMenuItem(roleSub, label: "奶粉（粉色奶蛙）", roleKey: "naifen")
-        addRoleMenuItem(roleSub, label: "奶鼠（奶家原版）", roleKey: "naishu")
-        addRoleMenuItem(roleSub, label: "奶狗（奶家原版）", roleKey: "naigou")
-        addRoleMenuItem(roleSub, label: "奶蛋（奶家原版）", roleKey: "naidan")
-        addRoleMenuItem(roleSub, label: "奶鸡（奶家原版）", roleKey: "naiji")
+        addRoleMenuItem(roleSub, label: "奶蛙（经典）", roleKey: "naiwa")
+        addRoleMenuItem(roleSub, label: "奶粉（粉色）", roleKey: "naifen")
+        addRoleMenuItem(roleSub, label: "奶鼠", roleKey: "naishu")
+        addRoleMenuItem(roleSub, label: "奶狗", roleKey: "naigou")
+        addRoleMenuItem(roleSub, label: "奶蛋", roleKey: "naidan")
+        addRoleMenuItem(roleSub, label: "奶鸡", roleKey: "naiji")
         for cname in customRoles.keys.sorted() {
             addRoleMenuItem(roleSub, label: "自定义：\(cname)", roleKey: "custom:\(cname)")
         }
         roleSub.addItem(.separator())
-        let openRoleItem = NSMenuItem(title: "打开自定义角色文件夹（可放奶豆/奶粉）…", action: #selector(menuOpenCustomCharactersFolder), keyEquivalent: "")
+        let openRoleItem = NSMenuItem(title: "自定义角色目录…", action: #selector(menuOpenCustomCharactersFolder), keyEquivalent: "")
         openRoleItem.target = self
         roleSub.addItem(openRoleItem)
-        let roleRoot = NSMenuItem(title: "切换家族角色", action: nil, keyEquivalent: "")
+        let roleRoot = NSMenuItem(title: "切换角色", action: nil, keyEquivalent: "")
         roleRoot.submenu = roleSub
         menu.addItem(roleRoot)
 
@@ -1883,31 +1883,31 @@ open -a "$APP_PATH" "$@"
         strollItem.state = autoStroll ? .on : .off
         menu.addItem(strollItem)
 
-        let chaseItem = NSMenuItem(title: "逗宠模式（追着鼠标跑）", action: #selector(menuToggleChaseMouse), keyEquivalent: "")
+        let chaseItem = NSMenuItem(title: "逗宠追鼠标", action: #selector(menuToggleChaseMouse), keyEquivalent: "")
         chaseItem.target = self
         chaseItem.state = chaseMouseMode ? .on : .off
         menu.addItem(chaseItem)
 
-        let healthSub = NSMenu(title: "健康小助手")
+        let healthSub = NSMenu(title: "健康提醒")
         healthSub.autoenablesItems = false
         let pomoLabel: String
         if pomodoroEndUptime > 0 {
             let mins = max(1, Int(ceil((pomodoroEndUptime - ProcessInfo.processInfo.systemUptime) / 60.0)))
-            pomoLabel = "取消番茄钟（剩约 \(mins) 分钟）"
+            pomoLabel = "取消番茄钟（剩\(mins)分）"
         } else {
-            pomoLabel = "开启 25 分钟番茄钟"
+            pomoLabel = "25分钟番茄钟"
         }
         let pomoItem = NSMenuItem(title: pomoLabel, action: #selector(menuTogglePomodoro), keyEquivalent: "")
         pomoItem.target = self
         pomoItem.state = (pomodoroEndUptime > 0) ? .on : .off
         healthSub.addItem(pomoItem)
 
-        let waterItem = NSMenuItem(title: "每 45 分钟久坐/喝水提醒", action: #selector(menuToggleWaterReminder), keyEquivalent: "")
+        let waterItem = NSMenuItem(title: "45分钟喝水提醒", action: #selector(menuToggleWaterReminder), keyEquivalent: "")
         waterItem.target = self
         waterItem.state = waterReminderEnabled ? .on : .off
         healthSub.addItem(waterItem)
 
-        let healthRoot = NSMenuItem(title: "健康小助手", action: nil, keyEquivalent: "")
+        let healthRoot = NSMenuItem(title: "健康提醒", action: nil, keyEquivalent: "")
         healthRoot.submenu = healthSub
         menu.addItem(healthRoot)
 
@@ -1916,24 +1916,24 @@ open -a "$APP_PATH" "$@"
         bubbleItem.state = bubblesEnabled ? .on : .off
         menu.addItem(bubbleItem)
 
-        let finderItem = NSMenuItem(title: "访达右键「召唤奶蛙删掉文件」", action: #selector(menuToggleFinderService), keyEquivalent: "")
+        let finderItem = NSMenuItem(title: "访达右键召唤删文件", action: #selector(menuToggleFinderService), keyEquivalent: "")
         finderItem.target = self
         finderItem.state = Self.isFinderServiceInstalled() ? .on : .off
         menu.addItem(finderItem)
 
-        let runAwayItem = NSMenuItem(title: "吃完哒哒跑走（召唤模式）", action: #selector(menuToggleRunAway), keyEquivalent: "")
+        let runAwayItem = NSMenuItem(title: "吃完跑走隐藏", action: #selector(menuToggleRunAway), keyEquivalent: "")
         runAwayItem.target = self
         runAwayItem.state = runAwayAfterEat ? .on : .off
         menu.addItem(runAwayItem)
 
-        let autoItem = NSMenuItem(title: "吃完后旋转飞走退出", action: #selector(menuToggleAutoThrow), keyEquivalent: "")
+        let autoItem = NSMenuItem(title: "吃完飞走退出", action: #selector(menuToggleAutoThrow), keyEquivalent: "")
         autoItem.target = self
         autoItem.state = autoThrowAfterEat ? .on : .off
         menu.addItem(autoItem)
 
         menu.addItem(.separator())
 
-        let fsItem = NSMenuItem(title: "全屏应用时自动隐藏", action: #selector(menuToggleFullscreenHide), keyEquivalent: "")
+        let fsItem = NSMenuItem(title: "全屏自动隐藏", action: #selector(menuToggleFullscreenHide), keyEquivalent: "")
         fsItem.target = self
         fsItem.state = autoHideFullscreen ? .on : .off
         menu.addItem(fsItem)
@@ -1953,7 +1953,7 @@ open -a "$APP_PATH" "$@"
         loginItem.state = Self.isLaunchAtLoginEnabled() ? .on : .off
         menu.addItem(loginItem)
 
-        let resetItem = NSMenuItem(title: "一键归位到右下角", action: #selector(menuResetPosition), keyEquivalent: "")
+        let resetItem = NSMenuItem(title: "归位右下角", action: #selector(menuResetPosition), keyEquivalent: "")
         resetItem.target = self
         resetItem.isEnabled = (st != .throwOut && st != .deleting)
         menu.addItem(resetItem)
@@ -1971,7 +1971,7 @@ open -a "$APP_PATH" "$@"
         sizeRoot.submenu = sizeSubmenu
         menu.addItem(sizeRoot)
 
-        let throwItem = NSMenuItem(title: "现在就旋转飞走！", action: #selector(menuThrowNow), keyEquivalent: "")
+        let throwItem = NSMenuItem(title: "旋转飞走！", action: #selector(menuThrowNow), keyEquivalent: "")
         throwItem.target = self
         throwItem.isEnabled = (st != .throwOut && st != .deleting)
         menu.addItem(throwItem)
@@ -3019,7 +3019,7 @@ open -a "$APP_PATH" "$@"
         } else {
             sizeStr = "\(totalFreedBytes) B"
         }
-        return "干饭战绩：今日 \(todayDeletedCount) 个 · 累计 \(totalDeletedCount) 个（省 \(sizeStr)）"
+        return "战绩：今\(todayDeletedCount) 累计\(totalDeletedCount) (\(sizeStr))"
     }
 
     private func drawSleepZzz(sx: CGFloat, sy: CGFloat) {
