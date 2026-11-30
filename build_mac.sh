@@ -128,11 +128,12 @@ REQUIRED_ASSETS=(
   "assets/hand_dance14.png"
   "assets/hand_dance15.png"
   "assets/hand_dance16.png"
-  "assets/seq_pose.png"
+  "assets/thunder_laugh_sheet.png"
   "assets/seq_angry.png"
   "assets/seq_phone.png"
   "assets/feed_cheer.png"
   "assets/hand_dance_bgm.wav"
+  "assets/thunder_laugh.wav"
 )
 
 for f in "${REQUIRED_ASSETS[@]}"; do

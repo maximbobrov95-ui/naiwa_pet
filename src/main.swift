@@ -32,10 +32,10 @@ enum PetState {
     case love
     case dizzy
     case handDance
-    case seqPose
     case seqAngry
     case seqPhone
     case feedCheer
+    case thunderLaugh
 }
 
 private final class CustomRoleSet {
@@ -165,7 +165,7 @@ final class PetView: NSView {
     private var imgThinks: [NSImage] = []
     private var imgDances: [NSImage] = []
     private var imgHandDances: [NSImage] = []
-    private var imgSeqPose: NSImage!
+    private var imgThunderFrames: [NSImage] = []
     private var imgSeqAngry: NSImage!
     private var imgSeqPhone: NSImage!
     private var imgFeedCheer: NSImage!
@@ -195,6 +195,7 @@ final class PetView: NSView {
     private var sdNaijiVoice: NSSound?
     private var sdNaijiMusic: NSSound?
     private var sdHandDanceBgm: NSSound?
+    private var sdThunderLaugh: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -237,6 +238,12 @@ final class PetView: NSView {
     private var laughShortOnly: Bool = false
     private var naijiMusicActive: Bool = false
     private var handDanceBgmActive: Bool = false
+    private var thunderLaughAudioActive: Bool = false
+    private let thunderDurMs: Double = 19789.0
+    private var rapidLaughStreak: Int = 0
+    private var lastRapidLaughUptime: TimeInterval = 0.0
+    private var thunderGlobalMonitor: Any?
+    private var thunderLocalMonitor: Any?
 
     // 转头与盯人 / 随机情绪
     private var facingRight: Bool = false
@@ -291,6 +298,7 @@ final class PetView: NSView {
     private static let alwaysOnTopKey = "alwaysOnTop"
     private let activeRoleKey = "activeRole"
     private let idlePoseKey = "petIdlePose"
+    private let thunderHotkeyKey = "thunderHotkey"
     private let chaseMouseKey = "chaseMouseMode"
     private let waterReminderKey = "waterReminderEnabled"
     private let statsDateKey = "statsDate"
@@ -384,6 +392,17 @@ final class PetView: NSView {
         set { UserDefaults.standard.set((newValue == "belly") ? "belly" : "crossed", forKey: idlePoseKey) }
     }
 
+    private var thunderHotkey: String {
+        get {
+            let v = UserDefaults.standard.string(forKey: thunderHotkeyKey) ?? "Ctrl+Option+C"
+            return Self.isValidThunderHotkey(v) ? v : "Ctrl+Option+C"
+        }
+        set {
+            let clean = Self.isValidThunderHotkey(newValue) ? newValue : "Ctrl+Option+C"
+            UserDefaults.standard.set(clean, forKey: thunderHotkeyKey)
+        }
+    }
+
     static func readBoundedScale() -> CGFloat {
         if let num = UserDefaults.standard.object(forKey: sizeScaleKey) as? NSNumber {
             let v = num.doubleValue
@@ -440,7 +459,20 @@ final class PetView: NSView {
         imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
         imgIdleBelly = loadOptionalImage("idle_belly", ext: "png", fallback: imgLooks[0])
         imgHandDances = (1...16).map { i in loadOptionalImage("hand_dance\(i)", ext: "png", fallback: imgDances[(i - 1) % 6]) }
-        imgSeqPose = loadOptionalImage("seq_pose", ext: "png", fallback: imgLookFront)
+        if let sheetUrl = resourceURL("thunder_laugh_sheet", ext: "png"), let sheetImg = NSImage(contentsOf: sheetUrl) {
+            let sz = sheetImg.size
+            if sz.width >= 2048 && sz.height >= 1536 {
+                for i in 0..<48 {
+                    let col = i % 8, row = i / 8
+                    let cell = NSImage(size: NSSize(width: 256, height: 256))
+                    cell.lockFocus()
+                    let srcRect = NSRect(x: CGFloat(col * 256), y: sz.height - CGFloat((row + 1) * 256), width: 256, height: 256)
+                    sheetImg.draw(in: NSRect(x: 0, y: 0, width: 256, height: 256), from: srcRect, operation: .copy, fraction: 1.0)
+                    cell.unlockFocus()
+                    imgThunderFrames.append(cell)
+                }
+            }
+        }
         imgSeqAngry = loadOptionalImage("seq_angry", ext: "png", fallback: imgSad)
         imgSeqPhone = loadOptionalImage("seq_phone", ext: "png", fallback: imgLookListen)
         imgFeedCheer = loadOptionalImage("feed_cheer", ext: "png", fallback: imgDances[0])
@@ -479,8 +511,9 @@ final class PetView: NSView {
             sdNaijiMusic = extSnd
         } else {
             sdNaijiMusic = loadSound("naiji_music", ext: "wav")
-        sdHandDanceBgm = loadSound("hand_dance_bgm", ext: "wav")
         }
+        sdHandDanceBgm = loadSound("hand_dance_bgm", ext: "wav")
+        sdThunderLaugh = loadSound("thunder_laugh", ext: "wav")
 
         loadPersistedStats()
         ensureCharactersDirReadme()
@@ -496,6 +529,11 @@ final class PetView: NSView {
         }
 
         registerForDraggedTypes([.fileURL])
+        setupThunderHotkeyMonitors()
+    }
+
+    deinit {
+        removeThunderHotkeyMonitors()
     }
 
     required init?(coder: NSCoder) {
@@ -838,7 +876,7 @@ open -a "$APP_PATH" "$@"
         return s == .rest || s == .peek || s == .sad ||
             s == .wave || s == .clap || s == .dance || s == .think || s == .peace ||
             s == .cry || s == .snack || s == .flip || s == .love || s == .dizzy ||
-            s == .handDance || s == .seqPose || s == .seqAngry || s == .seqPhone || s == .feedCheer
+            s == .handDance || s == .seqAngry || s == .seqPhone || s == .feedCheer || s == .thunderLaugh
     }
 
     private func setState(_ newState: PetState) {
@@ -856,6 +894,10 @@ open -a "$APP_PATH" "$@"
         if handDanceBgmActive && newState != .handDance && newState != .seqPhone {
             handDanceBgmActive = false
             sdHandDanceBgm?.stop()
+        }
+        if thunderLaughAudioActive && newState != .thunderLaugh {
+            thunderLaughAudioActive = false
+            sdThunderLaugh?.stop()
         }
         st = newState
         t0 = ProcessInfo.processInfo.systemUptime
@@ -1006,10 +1048,6 @@ open -a "$APP_PATH" "$@"
             if elapsedMs() > 8000 { returnToIdleWithStare(); return }
             if tickN % 2 == 0 { redraw = true }
 
-        case .seqPose:
-            if elapsedMs() > 2200 { returnToIdleWithStare(); return }
-            if tickN % 2 == 0 { redraw = true }
-
         case .seqAngry:
             if elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if tickN % 2 == 0 { redraw = true }
@@ -1025,6 +1063,10 @@ open -a "$APP_PATH" "$@"
         case .feedCheer:
             if elapsedMs() > 3200 { returnToIdleWithStare(); return }
             if tickN % 2 == 0 { redraw = true }
+
+        case .thunderLaugh:
+            if elapsedMs() > thunderDurMs { returnToIdleWithStare(); return }
+            redraw = true
 
         case .snack:
             let el = elapsedMs()
@@ -1643,10 +1685,12 @@ open -a "$APP_PATH" "$@"
         case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]
         case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]
         case .handDance: targetImg = imgHandDances[(tickN / 3) % imgHandDances.count]
-        case .seqPose: targetImg = imgSeqPose
         case .seqAngry: targetImg = imgSeqAngry
         case .seqPhone: targetImg = (elapsedMs() < 1800) ? imgSeqPhone : imgHandDances[(tickN / 3) % imgHandDances.count]
         case .feedCheer: targetImg = imgFeedCheer
+        case .thunderLaugh:
+            let idx = min(47, max(0, Int(elapsedMs() * 48.0 / thunderDurMs)))
+            targetImg = (idx < imgThunderFrames.count) ? imgThunderFrames[idx] : imgLaughs[idx % imgLaughs.count]
         case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]
         case .peace: targetImg = imgPeace
         case .snack: targetImg = (elapsedMs() < 520) ? imgMouth : imgChew
@@ -1898,7 +1942,12 @@ open -a "$APP_PATH" "$@"
             recentClickTimes.removeAll()
             if activeRole == "naiji" {
                 startNaijiMusic()
+            } else if rapidLaughStreak >= 1 && (now - lastRapidLaughUptime) <= 20.0 {
+                rapidLaughStreak = 0
+                startThunderLaugh()
             } else {
+                rapidLaughStreak = 1
+                lastRapidLaughUptime = now
                 goLaugh(fromEating: false, shortOnly: false)
             }
             return
@@ -2005,10 +2054,71 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
-    private func startSeqPose() {
+    private static func isValidThunderHotkey(_ k: String) -> Bool {
+        return k == "Ctrl+Option+C" || k == "Ctrl+Shift+C" || k == "Option+C" || k == "F9" || k == "None"
+    }
+
+    private func removeThunderHotkeyMonitors() {
+        if let m = thunderGlobalMonitor {
+            NSEvent.removeMonitor(m)
+            thunderGlobalMonitor = nil
+        }
+        if let m = thunderLocalMonitor {
+            NSEvent.removeMonitor(m)
+            thunderLocalMonitor = nil
+        }
+    }
+
+    private func matchesThunderHotkey(_ event: NSEvent) -> Bool {
+        let hk = thunderHotkey
+        if hk == "None" { return false }
+        let mods = event.modifierFlags.intersection([.control, .option, .shift, .command])
+        switch hk {
+        case "Ctrl+Option+C":
+            return event.keyCode == 8 && mods == [.control, .option]
+        case "Ctrl+Shift+C":
+            return event.keyCode == 8 && mods == [.control, .shift]
+        case "Option+C":
+            return event.keyCode == 8 && mods == [.option]
+        case "F9":
+            return event.keyCode == 101 && mods.isEmpty
+        default:
+            return false
+        }
+    }
+
+    private func setupThunderHotkeyMonitors() {
+        removeThunderHotkeyMonitors()
+        if thunderHotkey == "None" { return }
+        thunderGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] ev in
+            guard let self = self else { return }
+            if self.matchesThunderHotkey(ev) {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self, self.st != .throwOut, self.st != .deleting else { return }
+                    self.showFromStatusBar()
+                    self.startThunderLaugh()
+                }
+            }
+        }
+        thunderLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
+            guard let self = self else { return ev }
+            if self.matchesThunderHotkey(ev) {
+                if self.st != .throwOut && self.st != .deleting {
+                    self.showFromStatusBar()
+                    self.startThunderLaugh()
+                    return nil
+                }
+            }
+            return ev
+        }
+    }
+
+    private func startThunderLaugh() {
         strollStepsLeft = 0
-        setState(.seqPose)
-        showTemporaryBubble("起势——蓄力中…别惹本蛙！", durationMs: 2200, force: true)
+        setState(.thunderLaugh)
+        thunderLaughAudioActive = true
+        showTemporaryBubble("⚡ 奶蛙雷霆大笑！！哇哈哈哈哈哈！！⚡", durationMs: 4200, force: true)
+        playSound(sdThunderLaugh ?? sdLaugh)
         needsDisplay = true
     }
 
@@ -2134,10 +2244,10 @@ open -a "$APP_PATH" "$@"
         for (title, sel) in [
             ("招牌魔性舞蹈", #selector(menuDanceNow)),
             ("转手舞（带BGM）", #selector(menuHandDanceNow)),
-            ("起势（第1阶段）", #selector(menuSeqPoseNow)),
-            ("愤怒（第2阶段）", #selector(menuSeqAngryNow)),
+            ("😡", #selector(menuSeqAngryNow)),
             ("打电话·炸开舞群", #selector(menuSeqPhoneNow)),
             ("喂食庆祝舞蹈", #selector(menuFeedCheerNow)),
+            ("雷霆大笑 ⚡", #selector(menuThunderLaughNow)),
             ("挥手打招呼", #selector(menuWaveNow)),
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
@@ -2266,6 +2376,30 @@ open -a "$APP_PATH" "$@"
         let poseRoot = NSMenuItem(title: "待机站姿", action: nil, keyEquivalent: "")
         poseRoot.submenu = poseSubmenu
         settingsSub.addItem(poseRoot)
+
+        let hkSub = NSMenu(title: "雷霆大笑快捷键")
+        hkSub.autoenablesItems = false
+        for (label, val) in [
+            ("Ctrl+Option+C（默认）", "Ctrl+Option+C"),
+            ("Ctrl+Shift+C", "Ctrl+Shift+C"),
+            ("Option+C", "Option+C"),
+            ("F9", "F9")
+        ] {
+            let hi = NSMenuItem(title: label, action: #selector(menuSetThunderHotkey(_:)), keyEquivalent: "")
+            hi.target = self
+            hi.representedObject = val
+            hi.state = (thunderHotkey == val) ? .on : .off
+            hkSub.addItem(hi)
+        }
+        hkSub.addItem(.separator())
+        let hkOff = NSMenuItem(title: "关闭快捷键", action: #selector(menuSetThunderHotkey(_:)), keyEquivalent: "")
+        hkOff.target = self
+        hkOff.representedObject = "None"
+        hkOff.state = (thunderHotkey == "None") ? .on : .off
+        hkSub.addItem(hkOff)
+        let hkRoot = NSMenuItem(title: "雷霆大笑快捷键", action: nil, keyEquivalent: "")
+        hkRoot.submenu = hkSub
+        settingsSub.addItem(hkRoot)
 
         let sizeSubmenu = NSMenu(title: "大小")
         sizeSubmenu.autoenablesItems = false
@@ -2405,10 +2539,10 @@ open -a "$APP_PATH" "$@"
     }
 
     @objc private func menuHandDanceNow() { showFromStatusBar(); startHandDance() }
-    @objc private func menuSeqPoseNow() { showFromStatusBar(); startSeqPose() }
     @objc private func menuSeqAngryNow() { showFromStatusBar(); startSeqAngry() }
     @objc private func menuSeqPhoneNow() { showFromStatusBar(); startSeqPhone() }
     @objc private func menuFeedCheerNow() { showFromStatusBar(); startFeedCheer() }
+    @objc private func menuThunderLaughNow() { showFromStatusBar(); startThunderLaugh() }
 
     @objc private func menuRestPose() {
         showFromStatusBar()
@@ -2507,6 +2641,17 @@ open -a "$APP_PATH" "$@"
         idlePose = (key == "belly") ? "belly" : "crossed"
         showTemporaryBubble(idlePose == "belly" ? "已切换为扶肚站立～" : "已切换为抱胸站立～", durationMs: 1500)
         needsDisplay = true
+    }
+
+    @objc private func menuSetThunderHotkey(_ sender: NSMenuItem) {
+        guard let hk = sender.representedObject as? String else { return }
+        thunderHotkey = hk
+        setupThunderHotkeyMonitors()
+        if hk == "None" {
+            showTemporaryBubble("已关闭雷霆大笑快捷键～", durationMs: 1600)
+        } else {
+            showTemporaryBubble("雷霆大笑快捷键已设为：\(hk) ⚡（全局生效需辅助功能权限）", durationMs: 2200)
+        }
     }
 
     private func applySizeScale(_ rawScale: CGFloat) {
@@ -2930,11 +3075,6 @@ open -a "$APP_PATH" "$@"
                 offsetY = -abs(phase) * 7.0 * sizeScale
                 scaleX = 1.0 + 0.03 * phase + springPos
                 scaleY = 1.0 - 0.028 * phase - springPos * 0.85
-            case .seqPose:
-                img = imgSeqPose
-                let breath = sin(CGFloat(elapsedMs()) * 0.014)
-                scaleX = 1.0 + 0.032 * breath + springPos
-                scaleY = 1.0 - 0.028 * breath - springPos * 0.85
             case .seqAngry:
                 let el = elapsedMs()
                 img = imgSeqAngry
@@ -2965,6 +3105,14 @@ open -a "$APP_PATH" "$@"
                 offsetY = -abs(phase) * 9.0 * sizeScale
                 scaleX = 1.0 + 0.03 * phase + springPos
                 scaleY = 1.0 - 0.028 * phase - springPos * 0.85
+            case .thunderLaugh:
+                let el = elapsedMs()
+                let idx = min(47, max(0, Int(el * 48.0 / thunderDurMs)))
+                img = (idx < imgThunderFrames.count) ? imgThunderFrames[idx] : imgLaughs[idx % imgLaughs.count]
+                let pulse = sin(CGFloat(el) * 0.022)
+                deg = sin(CGFloat(el) * 0.045) * 3.5
+                scaleX = 1.0 + 0.035 * pulse + springPos
+                scaleY = 1.0 - 0.03 * pulse - springPos * 0.85
             case .sad:
                 img = imgSad
             case .peek:
@@ -3117,6 +3265,8 @@ open -a "$APP_PATH" "$@"
             if st == .seqPhone {
                 drawPartySparkles(cx: anchorX, topY: anchorY - drawH)
             }
+        } else if st == .thunderLaugh {
+            drawThunderEffects(cx: anchorX, topY: anchorY - drawH)
         } else if st == .flip || st == .love || st == .dizzy {
             drawMiniEffects(cx: anchorX, topY: anchorY - drawH)
         }
@@ -3169,6 +3319,30 @@ open -a "$APP_PATH" "$@"
             NSColor.white.withAlphaComponent(alphaR * 0.92).setStroke()
             sp.lineWidth = 1.4 * max(0.85, s)
             sp.stroke()
+        }
+    }
+
+    private func drawThunderEffects(cx: CGFloat, topY: CGFloat) {
+        let s = sizeScale
+        let phase = (tickN / 3) % 4
+        for sideIdx in 0..<2 {
+            if (phase + sideIdx) % 2 == 1 && (tickN % 6) < 2 { continue }
+            let dir: CGFloat = (sideIdx == 0) ? -1.0 : 1.0
+            let bx = cx + dir * (48.0 + CGFloat(phase % 2) * 8.0) * s
+            let by = topY + (20.0 + CGFloat(sideIdx) * 12.0) * s
+            let gp = NSBezierPath()
+            gp.move(to: NSPoint(x: bx, y: by))
+            gp.line(to: NSPoint(x: bx + dir * 12.0 * s, y: by + 18.0 * s))
+            gp.line(to: NSPoint(x: bx - dir * 3.0 * s, y: by + 20.0 * s))
+            gp.line(to: NSPoint(x: bx + dir * 10.0 * s, y: by + 44.0 * s))
+            gp.line(to: NSPoint(x: bx - dir * 2.0 * s, y: by + 26.0 * s))
+            gp.line(to: NSPoint(x: bx - dir * 12.0 * s, y: by + 24.0 * s))
+            gp.close()
+            NSColor(srgbRed: 1.0, green: 232.0 / 255.0, blue: 72.0 / 255.0, alpha: 0.96).setFill()
+            gp.fill()
+            NSColor(srgbRed: 56.0 / 255.0, green: 178.0 / 255.0, blue: 1.0, alpha: 0.96).setStroke()
+            gp.lineWidth = 2.0 * max(0.85, s)
+            gp.stroke()
         }
     }
 
@@ -3392,14 +3566,14 @@ open -a "$APP_PATH" "$@"
                 return actImgs[(tickN / 5) % actImgs.count]
             }
             return idleImg
-        case .summonWalk, .runAway, .dance, .handDance, .feedCheer, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack, .flip, .seqAngry, .seqPhone:
+        case .summonWalk, .runAway, .dance, .handDance, .feedCheer, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack, .flip, .seqAngry, .seqPhone, .thunderLaugh:
             return actImgs[(tickN / 5) % actImgs.count]
         case .summonGreet:
             if let wave = waveOverride, elapsedMs() < 260 { return wave }
             return actImgs[(Int(elapsedMs() / 130.0)) % actImgs.count]
         case .wave, .peace, .love:
             return waveOverride ?? actImgs[(tickN / 5) % actImgs.count]
-        case .think, .seqPose, .dialog, .confirm:
+        case .think, .dialog, .confirm:
             return waveOverride ?? idleImg
         case .dizzy:
             return (dizzySkipSpin || elapsedMs() >= 1050.0) ? idleImg : actImgs[(tickN / 4) % actImgs.count]
@@ -3445,10 +3619,9 @@ open -a "$APP_PATH" "$@"
                 case .wave: return crs.frame("wave\(((tickN / 5) % 4) + 1).png") ?? rawImg
                 case .clap: return crs.frame("clap\(((tickN / 5) % 4) + 1).png") ?? rawImg
                 case .dance, .handDance, .feedCheer: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
-                case .laugh, .throwOut: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
+                case .laugh, .throwOut, .thunderLaugh: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
                 case .rest: return crs.frame("rest.png") ?? rawImg
                 case .sad, .cry, .dizzy, .seqAngry: return crs.frame("sad.png") ?? rawImg
-                case .seqPose: return crs.frame("look_front.png") ?? rawImg
                 case .seqPhone: return (elapsedMs() < 1800) ? (crs.frame("look_front.png") ?? rawImg) : (crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg)
                 case .confirm: return crs.frame("point.png") ?? rawImg
                 case .peace: return crs.frame("peace.png") ?? rawImg

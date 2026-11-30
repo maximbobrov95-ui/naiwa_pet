@@ -203,6 +203,12 @@ static class Nat
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern uint DragQueryFile(IntPtr hDrop, uint i, StringBuilder f, uint cch);
     [DllImport("shell32.dll")] public static extern void DragFinish(IntPtr hDrop);
+    public const uint MOD_ALT = 0x0001;
+    public const uint MOD_CONTROL = 0x0002;
+    public const uint MOD_SHIFT = 0x0004;
+    public const uint MOD_NOREPEAT = 0x4000;
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     static extern int SHParseDisplayName(string pszName, IntPtr pbc, out IntPtr ppidl, uint sfgaoIn, out uint psfgaoOut);
@@ -416,7 +422,7 @@ enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
     SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry, Snack,
-    Flip, Love, Dizzy, HandDance, SeqPose, SeqAngry, SeqPhone, FeedCheer
+    Flip, Love, Dizzy, HandDance, SeqAngry, SeqPhone, FeedCheer, ThunderLaugh
 }
 
 class CustomRoleSet
@@ -484,7 +490,8 @@ class Pet : Form
     Bitmap[] imgThinks = new Bitmap[4];
     Bitmap[] imgDances = new Bitmap[6];
     Bitmap[] imgHandDances = new Bitmap[16];
-    Bitmap imgSeqPose, imgSeqAngry, imgSeqPhone, imgFeedCheer;
+    Bitmap[] imgThunderFrames = new Bitmap[48];
+    Bitmap imgSeqAngry, imgSeqPhone, imgFeedCheer;
     Bitmap imgNaishuIdle, imgNaishuHello;
     Bitmap[] imgNaishuActs = new Bitmap[6];
     Bitmap imgNaigouIdle;
@@ -493,7 +500,7 @@ class Pet : Form
     Bitmap[] imgNaidanActs = new Bitmap[6];
     Bitmap imgNaijiIdle;
     Bitmap[] imgNaijiActs = new Bitmap[6];
-    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice, sdNaijiMusic, sdHandDanceBgm;
+    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice, sdNaijiMusic, sdHandDanceBgm, sdThunderLaugh;
     ImageAttributes naifenAttrs;
     Dictionary<string, CustomRoleSet> customRoles = new Dictionary<string, CustomRoleSet>(StringComparer.OrdinalIgnoreCase);
     Font fTitle, fBody, fSub, fBtn;
@@ -538,6 +545,11 @@ class Pet : Form
     bool laughShortOnly = false;
     bool naijiMusicActive = false;
     bool handDanceBgmActive = false;
+    bool thunderLaughAudioActive = false;
+    const int ThunderDurMs = 19789;
+    const int HOTKEY_THUNDER_ID = 0x4E57;
+    int rapidLaughStreak = 0;
+    long lastRapidLaughMs = 0;
     Random rng = new Random();
 
     // 转头与盯人 / 随机情绪
@@ -577,6 +589,7 @@ class Pet : Form
     // 偏好设置 / 角色 / 统计 / 提醒
     string activeRole = "naiwa"; // "naiwa", "naifen", "naishu", "naigou", "naidan", "naiji", or "custom:<dir>"
     string idlePose = "crossed"; // "crossed" (抱胸) or "belly" (扶肚)
+    string thunderHotkey = "Ctrl+Alt+C";
     bool autoThrowAfterEat = false;
     bool autoStroll = true;
     bool runAwayAfterEat = false;
@@ -701,7 +714,20 @@ class Pet : Form
         imgIdleBelly = LoadOptionalImg("idle_belly.png", imgLooks[0]);
         for (int i = 0; i < 16; i++)
             imgHandDances[i] = LoadOptionalImg("hand_dance" + (i + 1) + ".png", imgDances[i % 6]);
-        imgSeqPose = LoadOptionalImg("seq_pose.png", imgLookFront);
+        using (Bitmap thunderSheet = LoadOptionalImg("thunder_laugh_sheet.png", null))
+        {
+            if (thunderSheet != null && thunderSheet.Width >= 2048 && thunderSheet.Height >= 1536)
+            {
+                for (int i = 0; i < 48; i++)
+                {
+                    int col = i % 8, row = i / 8;
+                    Bitmap cell = new Bitmap(256, 256, PixelFormat.Format32bppArgb);
+                    using (Graphics cg = Graphics.FromImage(cell))
+                        cg.DrawImage(thunderSheet, new Rectangle(0, 0, 256, 256), col * 256, row * 256, 256, 256, GraphicsUnit.Pixel);
+                    imgThunderFrames[i] = cell;
+                }
+            }
+        }
         imgSeqAngry = LoadOptionalImg("seq_angry.png", imgSad);
         imgSeqPhone = LoadOptionalImg("seq_phone.png", imgLookListen);
         imgFeedCheer = LoadOptionalImg("feed_cheer.png", imgDances[0]);
@@ -750,6 +776,7 @@ class Pet : Form
             sdNaijiVoice = LoadSnd("naiji_voice.wav");
             sdNaijiMusic = LoadSnd("naiji_music.wav");
             sdHandDanceBgm = LoadSnd("hand_dance_bgm.wav");
+            sdThunderLaugh = LoadSnd("thunder_laugh.wav");
             try
             {
                 string extMusic = Path.Combine(CustomCharactersDir(), "naiji_music.wav");
@@ -850,7 +877,7 @@ class Pet : Form
             DisposeBmpArray(imgThinks);
             DisposeBmpArray(imgDances);
             DisposeBmpArray(imgHandDances);
-            DisposeBmp(ref imgSeqPose);
+            DisposeBmpArray(imgThunderFrames);
             DisposeBmp(ref imgSeqAngry);
             DisposeBmp(ref imgSeqPhone);
             DisposeBmp(ref imgFeedCheer);
@@ -880,6 +907,8 @@ class Pet : Form
             DisposeSnd(ref sdNaijiVoice);
             DisposeSnd(ref sdNaijiMusic);
             DisposeSnd(ref sdHandDanceBgm);
+            DisposeSnd(ref sdThunderLaugh);
+            UnregisterThunderHotkey();
         }
         base.Dispose(disposing);
     }
@@ -975,6 +1004,9 @@ class Pet : Form
                     object ipv = rk.GetValue("idlePose", "crossed");
                     if (ipv != null && (ipv.ToString() == "belly" || ipv.ToString() == "crossed"))
                         idlePose = ipv.ToString();
+                    object hkv = rk.GetValue("thunderHotkey", "Ctrl+Alt+C");
+                    if (hkv != null && IsValidThunderHotkey(hkv.ToString()))
+                        thunderHotkey = hkv.ToString();
                     string todayStr = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     object dv = rk.GetValue("statsDate", todayStr);
                     statsDate = (dv != null) ? dv.ToString() : todayStr;
@@ -1017,6 +1049,7 @@ class Pet : Form
                 if (k == "autoThrow") autoThrowAfterEat = (v == "1");
                 else if (k == "autoStroll") autoStroll = (v == "1");
                 else if (k == "idlePose" && (v == "belly" || v == "crossed")) idlePose = v;
+                else if (k == "thunderHotkey" && IsValidThunderHotkey(v)) thunderHotkey = v;
                 else if (k == "sizeScale")
                 {
                     float parsed;
@@ -1050,6 +1083,7 @@ class Pet : Form
                     rk.SetValue("waterReminder", waterReminderEnabled ? 1 : 0, RegistryValueKind.DWord);
                     rk.SetValue("activeRole", activeRole, RegistryValueKind.String);
                     rk.SetValue("idlePose", idlePose, RegistryValueKind.String);
+                    rk.SetValue("thunderHotkey", thunderHotkey, RegistryValueKind.String);
                     rk.SetValue("statsDate", statsDate, RegistryValueKind.String);
                     rk.SetValue("todayDeletedCount", todayDeletedCount, RegistryValueKind.DWord);
                     rk.SetValue("totalDeletedCount", totalDeletedCount, RegistryValueKind.DWord);
@@ -1344,6 +1378,15 @@ class Pet : Form
 
     protected override void WndProc(ref Message m)
     {
+        if (m.Msg == 0x0312 && m.WParam.ToInt32() == HOTKEY_THUNDER_ID)
+        {
+            if (st != St.Throw && st != St.Deleting)
+            {
+                ShowFromTray();
+                StartThunderLaugh();
+            }
+            return;
+        }
         if (m.Msg == 0x0233)
         {
             IntPtr h = m.WParam;
@@ -1407,6 +1450,7 @@ class Pet : Form
         int ex = Nat.GetWindowLong(Handle, Nat.GWL_EXSTYLE);
         Nat.SetWindowLong(Handle, Nat.GWL_EXSTYLE, ex | Nat.WS_EX_LAYERED | Nat.WS_EX_TOOLWINDOW);
         Nat.DragAcceptFiles(Handle, true);
+        ApplyThunderHotkey();
 
         SetupTrayIcon();
         StartPipeServer();
@@ -1461,7 +1505,7 @@ class Pet : Form
         return s == St.Rest || s == St.Peek || s == St.Sad ||
             s == St.Wave || s == St.Clap || s == St.Dance || s == St.Think || s == St.Peace ||
             s == St.Cry || s == St.Snack || s == St.Flip || s == St.Love || s == St.Dizzy ||
-            s == St.HandDance || s == St.SeqPose || s == St.SeqAngry || s == St.SeqPhone || s == St.FeedCheer;
+            s == St.HandDance || s == St.SeqAngry || s == St.SeqPhone || s == St.FeedCheer || s == St.ThunderLaugh;
     }
 
     void SetState(St s)
@@ -1478,6 +1522,11 @@ class Pet : Form
         {
             handDanceBgmActive = false;
             try { if (sdHandDanceBgm != null) sdHandDanceBgm.Stop(); } catch { }
+        }
+        if (thunderLaughAudioActive && s != St.ThunderLaugh)
+        {
+            thunderLaughAudioActive = false;
+            try { if (sdThunderLaugh != null) sdThunderLaugh.Stop(); } catch { }
         }
         st = s;
         stateStartMs = clock.ElapsedMilliseconds;
@@ -1677,11 +1726,6 @@ class Pet : Form
                 if (tickN % 2 == 0) redraw = true;
                 break;
 
-            case St.SeqPose:
-                if (Elapsed() > 2200) { ReturnToIdleWithStare(); return; }
-                if (tickN % 2 == 0) redraw = true;
-                break;
-
             case St.SeqAngry:
                 if (Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
                 if (tickN % 2 == 0) redraw = true;
@@ -1700,6 +1744,11 @@ class Pet : Form
             case St.FeedCheer:
                 if (Elapsed() > 3200) { ReturnToIdleWithStare(); return; }
                 if (tickN % 2 == 0) redraw = true;
+                break;
+
+            case St.ThunderLaugh:
+                if (Elapsed() > ThunderDurMs) { ReturnToIdleWithStare(); return; }
+                redraw = true;
                 break;
 
             case St.Snack:
@@ -2496,9 +2545,20 @@ class Pet : Form
             singleClickTimer.Stop();
             recentClickMs.Clear();
             if (activeRole == "naiji")
+            {
                 StartNaijiMusic();
+            }
+            else if (rapidLaughStreak >= 1 && (now - lastRapidLaughMs) <= 20000)
+            {
+                rapidLaughStreak = 0;
+                StartThunderLaugh();
+            }
             else
+            {
+                rapidLaughStreak = 1;
+                lastRapidLaughMs = now;
                 GoLaugh(false, false);
+            }
             return;
         }
 
@@ -2610,11 +2670,36 @@ class Pet : Form
         Render();
     }
 
-    void StartSeqPose()
+    static bool IsValidThunderHotkey(string k)
+    {
+        return k == "Ctrl+Alt+C" || k == "Ctrl+Shift+C" || k == "Alt+C" || k == "F9" || k == "None";
+    }
+
+    void UnregisterThunderHotkey()
+    {
+        try { if (IsHandleCreated) Nat.UnregisterHotKey(Handle, HOTKEY_THUNDER_ID); } catch { }
+    }
+
+    bool ApplyThunderHotkey()
+    {
+        if (!IsHandleCreated) return true;
+        UnregisterThunderHotkey();
+        if (thunderHotkey == "None") return true;
+        uint mod = Nat.MOD_CONTROL | Nat.MOD_ALT;
+        uint vk = 0x43;
+        if (thunderHotkey == "Ctrl+Shift+C") { mod = Nat.MOD_CONTROL | Nat.MOD_SHIFT; vk = 0x43; }
+        else if (thunderHotkey == "Alt+C") { mod = Nat.MOD_ALT; vk = 0x43; }
+        else if (thunderHotkey == "F9") { mod = 0; vk = 0x78; }
+        return Nat.RegisterHotKey(Handle, HOTKEY_THUNDER_ID, mod | Nat.MOD_NOREPEAT, vk);
+    }
+
+    void StartThunderLaugh()
     {
         strollStepsLeft = 0;
-        SetState(St.SeqPose);
-        ShowTempBubble("起势——蓄力中…别惹本蛙！", 2200, true);
+        SetState(St.ThunderLaugh);
+        thunderLaughAudioActive = true;
+        ShowTempBubble("⚡ 奶蛙雷霆大笑！！哇哈哈哈哈哈！！⚡", 4200, true);
+        Play(sdThunderLaugh != null ? sdThunderLaugh : sdLaugh);
         Render();
     }
 
@@ -2763,11 +2848,7 @@ class Pet : Form
         actHandDance.Click += delegate { ShowFromTray(); StartHandDance(); };
         actRoot.DropDownItems.Add(actHandDance);
 
-        ToolStripMenuItem actSeqPose = new ToolStripMenuItem("起势（第1阶段）");
-        actSeqPose.Click += delegate { ShowFromTray(); StartSeqPose(); };
-        actRoot.DropDownItems.Add(actSeqPose);
-
-        ToolStripMenuItem actSeqAngry = new ToolStripMenuItem("愤怒（第2阶段）");
+        ToolStripMenuItem actSeqAngry = new ToolStripMenuItem("😡");
         actSeqAngry.Click += delegate { ShowFromTray(); StartSeqAngry(); };
         actRoot.DropDownItems.Add(actSeqAngry);
 
@@ -2778,6 +2859,10 @@ class Pet : Form
         ToolStripMenuItem actFeedCheer = new ToolStripMenuItem("喂食庆祝舞蹈");
         actFeedCheer.Click += delegate { ShowFromTray(); StartFeedCheer(); };
         actRoot.DropDownItems.Add(actFeedCheer);
+
+        ToolStripMenuItem actThunderLaugh = new ToolStripMenuItem("雷霆大笑 ⚡");
+        actThunderLaugh.Click += delegate { ShowFromTray(); StartThunderLaugh(); };
+        actRoot.DropDownItems.Add(actThunderLaugh);
 
         ToolStripMenuItem actWave = new ToolStripMenuItem("挥手打招呼");
         actWave.Click += delegate { ShowFromTray(); StartWave(false); };
@@ -3025,6 +3110,15 @@ class Pet : Form
         poseRoot.DropDownItems.Add(poseBelly);
         settingsRoot.DropDownItems.Add(poseRoot);
 
+        ToolStripMenuItem hkRoot = new ToolStripMenuItem("雷霆大笑快捷键");
+        AddThunderHotkeyItem(hkRoot, "Ctrl+Alt+C（默认）", "Ctrl+Alt+C");
+        AddThunderHotkeyItem(hkRoot, "Ctrl+Shift+C", "Ctrl+Shift+C");
+        AddThunderHotkeyItem(hkRoot, "Alt+C", "Alt+C");
+        AddThunderHotkeyItem(hkRoot, "F9", "F9");
+        hkRoot.DropDownItems.Add(new ToolStripSeparator());
+        AddThunderHotkeyItem(hkRoot, "关闭快捷键", "None");
+        settingsRoot.DropDownItems.Add(hkRoot);
+
         ToolStripMenuItem sizeRoot = new ToolStripMenuItem("调整大小");
         AddSizeItem(sizeRoot, "很小(50%)", 0.50f);
         AddSizeItem(sizeRoot, "小号(65%)", 0.65f);
@@ -3123,6 +3217,25 @@ class Pet : Form
         ToolStripMenuItem item = new ToolStripMenuItem(label);
         item.Checked = Math.Abs(sizeScale - val) < 0.025f;
         item.Click += delegate { ApplySizeScale(val); };
+        parent.DropDownItems.Add(item);
+    }
+
+    void AddThunderHotkeyItem(ToolStripMenuItem parent, string label, string hk)
+    {
+        ToolStripMenuItem item = new ToolStripMenuItem(label);
+        item.Checked = (thunderHotkey == hk);
+        item.Click += delegate
+        {
+            thunderHotkey = hk;
+            SaveSettings();
+            bool ok = ApplyThunderHotkey();
+            if (hk == "None")
+                ShowTempBubble("已关闭雷霆大笑快捷键～", 1600);
+            else if (ok)
+                ShowTempBubble("雷霆大笑快捷键已设为：" + hk + " ⚡", 1800);
+            else
+                ShowTempBubble(hk + " 可能已被占用，可换个组合试试～", 2200);
+        };
         parent.DropDownItems.Add(item);
     }
 
@@ -3592,15 +3705,6 @@ class Pet : Form
                         break;
                     }
 
-                case St.SeqPose:
-                    {
-                        img = imgSeqPose;
-                        float breath = (float)Math.Sin(Elapsed() * 0.014);
-                        scaleX = 1f + 0.032f * breath + springPos;
-                        scaleY = 1f - 0.028f * breath - springPos * 0.85f;
-                        break;
-                    }
-
                 case St.SeqAngry:
                     {
                         double el = Elapsed();
@@ -3643,6 +3747,18 @@ class Pet : Form
                         offsetY = -Math.Abs(phase) * 9f * sc;
                         scaleX = 1f + 0.03f * phase + springPos;
                         scaleY = 1f - 0.028f * phase - springPos * 0.85f;
+                        break;
+                    }
+
+                case St.ThunderLaugh:
+                    {
+                        double el = Elapsed();
+                        int idx = Math.Min(47, Math.Max(0, (int)(el * 48.0 / ThunderDurMs)));
+                        img = (imgThunderFrames[idx] != null) ? (Image)imgThunderFrames[idx] : imgLaughs[idx % 6];
+                        float pulse = (float)Math.Sin(el * 0.022);
+                        deg = (float)Math.Sin(el * 0.045) * 3.5f;
+                        scaleX = 1f + 0.035f * pulse + springPos;
+                        scaleY = 1f - 0.03f * pulse - springPos * 0.85f;
                         break;
                     }
 
@@ -3795,6 +3911,8 @@ class Pet : Form
             if (st == St.SeqPhone)
                 DrawPartySparkles(g, anchorX, anchorY - drawH);
         }
+        else if (st == St.ThunderLaugh)
+            DrawThunderEffects(g, anchorX, anchorY - drawH);
         else if (st == St.Flip || st == St.Love || st == St.Dizzy)
             DrawMiniEffects(g, anchorX, anchorY - drawH, drawW);
     }
@@ -3845,6 +3963,35 @@ class Pet : Form
             {
                 g.FillPath(sb, sp);
                 g.DrawPath(spen, sp);
+            }
+        }
+    }
+
+    void DrawThunderEffects(Graphics g, float cx, float topY)
+    {
+        float s = sc;
+        int phase = (tickN / 3) % 4;
+        for (int sideIdx = 0; sideIdx < 2; sideIdx++)
+        {
+            if ((phase + sideIdx) % 2 == 1 && (tickN % 6) < 2) continue;
+            float dir = (sideIdx == 0) ? -1f : 1f;
+            float bx = cx + dir * (48f + (phase % 2) * 8f) * s;
+            float by = topY + (20f + sideIdx * 12f) * s;
+            PointF[] bolt = new PointF[] {
+                new PointF(bx, by),
+                new PointF(bx + dir * 12f * s, by + 18f * s),
+                new PointF(bx - dir * 3f * s, by + 20f * s),
+                new PointF(bx + dir * 10f * s, by + 44f * s),
+                new PointF(bx - dir * 2f * s, by + 26f * s),
+                new PointF(bx - dir * 12f * s, by + 24f * s)
+            };
+            using (GraphicsPath gp = new GraphicsPath())
+            using (SolidBrush fb = new SolidBrush(Color.FromArgb(245, 255, 232, 72)))
+            using (Pen op = new Pen(Color.FromArgb(245, 56, 178, 255), 2.0f * dpiScale))
+            {
+                gp.AddPolygon(bolt);
+                g.FillPath(fb, gp);
+                g.DrawPath(op, gp);
             }
         }
     }
@@ -4044,6 +4191,7 @@ class Pet : Form
             case St.Flip:
             case St.SeqAngry:
             case St.SeqPhone:
+            case St.ThunderLaugh:
                 return actImgs[(tickN / 5) % actImgs.Length];
             case St.SummonGreet:
                 return (waveOverride != null && Elapsed() < 260) ? waveOverride : actImgs[((int)(Elapsed() / 130)) % actImgs.Length];
@@ -4052,7 +4200,6 @@ class Pet : Form
             case St.Love:
                 return (waveOverride != null) ? waveOverride : actImgs[(tickN / 5) % actImgs.Length];
             case St.Think:
-            case St.SeqPose:
             case St.Dialog:
             case St.Confirm:
                 return (waveOverride != null) ? waveOverride : idleImg;
@@ -4111,13 +4258,13 @@ class Pet : Form
                     case St.HandDance:
                     case St.FeedCheer: return crs.Get("dance" + (((tickN / 4) % 6) + 1) + ".png");
                     case St.Laugh:
-                    case St.Throw: return crs.Get("laugh" + (((tickN / 4) % 6) + 1) + ".png");
+                    case St.Throw:
+                    case St.ThunderLaugh: return crs.Get("laugh" + (((tickN / 4) % 6) + 1) + ".png");
                     case St.Rest: return crs.Get("rest.png");
                     case St.Sad:
                     case St.Cry:
                     case St.Dizzy:
                     case St.SeqAngry: return crs.Get("sad.png");
-                    case St.SeqPose: return crs.Get("look_front.png");
                     case St.SeqPhone: return (Elapsed() < 1800) ? crs.Get("look_front.png") : crs.Get("dance" + (((tickN / 4) % 6) + 1) + ".png");
                     case St.Confirm: return crs.Get("point.png");
                     case St.Peace: return crs.Get("peace.png");
