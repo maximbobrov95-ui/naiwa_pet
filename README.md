@@ -46,7 +46,7 @@
 build_win.bat
 ```
 
-产物位于 `dist\奶娃文件删除器.exe` 与 `dist\naiwa-file-deleter-windows.zip`。
+产物位于 `dist\小奶蛙.exe` 与 `dist\小奶蛙-Windows.zip`。
 
 ### macOS 本地编译
 
@@ -55,18 +55,18 @@ chmod +x build_mac.sh
 ./build_mac.sh
 ```
 
-如仅需本机单架构快速测试，可运行 `./build_mac.sh --native-only`。产物位于 `dist/奶蛙文件删除器.app` 与 `dist/naiwa-file-deleter-macos.zip`。
+如仅需本机单架构快速测试，可运行 `./build_mac.sh --native-only`。产物位于 `dist/小奶蛙.app` 与 `dist/小奶蛙-macOS.zip`。
 
 ### GitHub Actions 云端双端自动打包
 
-推送到 GitHub 后，`.github/workflows/build-macos.yml` 会自动同时在 `macos-latest` 与 `windows-latest` 上编译、签名/SHA-256 校验并上传产物 `naiwa-file-deleter-macos` 与 `naiwa-file-deleter-windows`。
+推送到 GitHub 后，`.github/workflows/build-macos.yml` 会自动同时在 `macos-latest` 与 `windows-latest` 上编译、签名/SHA-256 校验并上传产物 `xiaonaiwa-macos` 与 `xiaonaiwa-windows`。
 
 ## macOS 首次打开提示「无法验证开发者 / 已损坏」怎么办？
 
 1. **推荐（macOS 15 Sequoia 及以上通用）**：先双击尝试打开一次，然后在 **「系统设置 → 隐私与安全性」** 底部点击 **「仍要打开」**。
 2. **终端一键移除隔离属性**：
    ```bash
-   xattr -cr "奶蛙文件删除器.app"
+   xattr -cr "小奶蛙.app"
    ```
 
 ## 致谢与协议

@@ -13,7 +13,7 @@ if not exist "%CSC%" (
 
 if not exist dist mkdir dist
 
-"%CSC%" /nologo /langversion:5 /utf8output /target:winexe /out:"dist\奶娃文件删除器.exe" /win32icon:assets\naiwa.ico ^
+"%CSC%" /nologo /langversion:5 /utf8output /target:winexe /out:"dist\小奶蛙.exe" /win32icon:assets\naiwa.ico ^
   /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll ^
   /resource:assets\idle.png,idle.png ^
   /resource:assets\idle_no_pupil.png,idle_no_pupil.png ^
@@ -143,7 +143,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-powershell -NoProfile -Command "Compress-Archive -Path 'dist\奶娃文件删除器.exe' -DestinationPath 'dist\naiwa-file-deleter-windows.zip' -Force"
+powershell -NoProfile -Command "Compress-Archive -Path 'dist\小奶蛙.exe' -DestinationPath 'dist\小奶蛙-Windows.zip' -Force"
 if errorlevel 1 (
   echo 压缩失败
   popd
@@ -151,6 +151,6 @@ if errorlevel 1 (
 )
 
 echo 编译成功:
-echo   Exe: dist\奶娃文件删除器.exe
-echo   Zip: dist\naiwa-file-deleter-windows.zip
+echo   Exe: dist\小奶蛙.exe
+echo   Zip: dist\小奶蛙-Windows.zip
 popd

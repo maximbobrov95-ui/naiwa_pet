@@ -669,7 +669,7 @@ final class PetView: NSView {
             let bundlePath = Bundle.main.bundlePath
             let escapedBundle = bundlePath.replacingOccurrences(of: "\"", with: "\\\"")
             let shellCmd = """
-APP_PATH="/Applications/奶蛙文件删除器.app"
+APP_PATH="/Applications/小奶蛙.app"
 if [ ! -d "$APP_PATH" ]; then
   APP_PATH="\(escapedBundle)"
 fi
@@ -780,7 +780,7 @@ open -a "$APP_PATH" "$@"
                 return false
             }
         }
-        let appExec = "/Applications/奶蛙文件删除器.app/Contents/MacOS/NaiwaFileDeleter"
+        let appExec = "/Applications/小奶蛙.app/Contents/MacOS/NaiwaFileDeleter"
         let execPath = fm.isExecutableFile(atPath: appExec) ? appExec : (Bundle.main.executablePath ?? appExec)
         let plist: [String: Any] = [
             "Label": "com.naiwa.filedeleter",

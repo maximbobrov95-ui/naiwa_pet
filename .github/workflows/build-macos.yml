@@ -28,8 +28,8 @@ jobs:
       - name: Verify packaged ZIP contents and signature
         run: |
           VERIFY_DIR="$(mktemp -d)"
-          ditto -x -k dist/naiwa-file-deleter-macos.zip "$VERIFY_DIR"
-          APP_PATH="$VERIFY_DIR/奶蛙文件删除器.app"
+          ditto -x -k "dist/小奶蛙-macOS.zip" "$VERIFY_DIR"
+          APP_PATH="$VERIFY_DIR/小奶蛙.app"
           test -f "$APP_PATH/Contents/Resources/AppIcon.icns"
           lipo -info "$APP_PATH/Contents/MacOS/NaiwaFileDeleter" | grep -E "arm64.*x86_64|x86_64.*arm64"
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
@@ -38,8 +38,8 @@ jobs:
       - name: Upload macOS App Zip
         uses: actions/upload-artifact@v4
         with:
-          name: naiwa-file-deleter-macos
-          path: dist/naiwa-file-deleter-macos.zip
+          name: xiaonaiwa-macos
+          path: dist/小奶蛙-macOS.zip
           if-no-files-found: error
 
   build-windows:
@@ -55,14 +55,14 @@ jobs:
       - name: Verify Windows Artifact and ZIP SHA-256
         shell: pwsh
         run: |
-          $exePath = "dist\奶娃文件删除器.exe"
-          $zipPath = "dist\naiwa-file-deleter-windows.zip"
+          $exePath = "dist\小奶蛙.exe"
+          $zipPath = "dist\小奶蛙-Windows.zip"
           if (-not (Test-Path $exePath)) { throw "Missing Windows exe" }
           if (-not (Test-Path $zipPath)) { throw "Missing Windows zip" }
           $tmpDir = Join-Path $env:RUNNER_TEMP "verify_win_zip"
           if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force }
           Expand-Archive -Path $zipPath -DestinationPath $tmpDir -Force
-          $zipExe = Join-Path $tmpDir "奶娃文件删除器.exe"
+          $zipExe = Join-Path $tmpDir "小奶蛙.exe"
           if (-not (Test-Path $zipExe)) { throw "Missing exe inside ZIP" }
           $h1 = (Get-FileHash $exePath -Algorithm SHA256).Hash
           $h2 = (Get-FileHash $zipExe -Algorithm SHA256).Hash
@@ -72,6 +72,6 @@ jobs:
       - name: Upload Windows Exe Zip
         uses: actions/upload-artifact@v4
         with:
-          name: naiwa-file-deleter-windows
-          path: dist/naiwa-file-deleter-windows.zip
+          name: xiaonaiwa-windows
+          path: dist/小奶蛙-Windows.zip
           if-no-files-found: error

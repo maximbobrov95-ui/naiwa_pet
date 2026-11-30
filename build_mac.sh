@@ -149,7 +149,8 @@ if [ ! -s "$ICON_SRC" ]; then
   ICON_SRC="assets/idle.png"
 fi
 
-APP_NAME="奶蛙文件删除器.app"
+APP_NAME="小奶蛙.app"
+ZIP_NAME="小奶蛙-macOS.zip"
 EXEC_NAME="NaiwaFileDeleter"
 DIST_DIR="$ROOT_DIR/dist"
 mkdir -p "$DIST_DIR"
@@ -161,7 +162,7 @@ CONTENTS_DIR="$STAGE_APP/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RES_DIR="$CONTENTS_DIR/Resources"
 ICONSET_DIR="$STAGE_DIR/AppIcon.iconset"
-STAGE_ZIP="$STAGE_DIR/naiwa-file-deleter-macos.zip"
+STAGE_ZIP="$STAGE_DIR/$ZIP_NAME"
 
 mkdir -p "$MACOS_DIR" "$RES_DIR/assets" "$ICONSET_DIR"
 
@@ -211,10 +212,10 @@ fi
 echo "[5/5] 打包并发布到 dist/..."
 ditto -c -k --sequesterRsrc --keepParent "$STAGE_APP" "$STAGE_ZIP"
 
-rm -rf "$DIST_DIR/$APP_NAME" "$DIST_DIR/naiwa-file-deleter-macos.zip"
+rm -rf "$DIST_DIR/$APP_NAME" "$DIST_DIR/$ZIP_NAME"
 mv "$STAGE_APP" "$DIST_DIR/$APP_NAME"
-mv "$STAGE_ZIP" "$DIST_DIR/naiwa-file-deleter-macos.zip"
+mv "$STAGE_ZIP" "$DIST_DIR/$ZIP_NAME"
 
 echo "编译成功:"
 echo "  App: $DIST_DIR/$APP_NAME"
-echo "  Zip: $DIST_DIR/naiwa-file-deleter-macos.zip"
+echo "  Zip: $DIST_DIR/$ZIP_NAME"
