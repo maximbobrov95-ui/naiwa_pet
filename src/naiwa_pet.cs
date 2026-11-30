@@ -3027,12 +3027,7 @@ class Pet : Form
                     }
                     else
                     {
-                        if (isBlinking)
-                        {
-                            img = imgBlink;
-                            flipX = facingRight;
-                        }
-                        else if (lookMode == 1)
+                        if (lookMode == 1)
                         {
                             img = imgLookFront;
                             flipX = facingRight;

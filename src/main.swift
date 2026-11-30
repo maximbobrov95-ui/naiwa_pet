@@ -1456,9 +1456,6 @@ open -a "$APP_PATH" "$@"
         if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
             return (imgWalks[(tickN / 4) % 8], isChasingMouse ? facingRight : (strollDir > 0))
         }
-        if isBlinking {
-            return (imgBlink, facingRight)
-        }
         if lookMode == 1 { return (imgLookFront, facingRight) }
         if lookMode == 2 { return (imgLookListen, facingRight) }
         if lookMode == 3 { return (imgLooks[glanceIdx % imgLooks.count], facingRight) }
@@ -2475,10 +2472,7 @@ open -a "$APP_PATH" "$@"
                     img = imgWalks[(tickN / 4) % 8]
                     flipX = isChasingMouse ? facingRight : (strollDir > 0)
                 } else {
-                    if isBlinking {
-                        img = imgBlink
-                        flipX = facingRight
-                    } else if lookMode == 1 {
+                    if lookMode == 1 {
                         img = imgLookFront
                         flipX = facingRight
                     } else if lookMode == 2 {
