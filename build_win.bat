@@ -70,14 +70,27 @@ if not exist dist mkdir dist
   /resource:assets\dance4.png,dance4.png ^
   /resource:assets\dance5.png,dance5.png ^
   /resource:assets\dance6.png,dance6.png ^
-  /resource:assets\raccoon1.png,raccoon1.png ^
-  /resource:assets\raccoon2.png,raccoon2.png ^
-  /resource:assets\raccoon3.png,raccoon3.png ^
-  /resource:assets\raccoon4.png,raccoon4.png ^
-  /resource:assets\jntm1.png,jntm1.png ^
-  /resource:assets\jntm2.png,jntm2.png ^
-  /resource:assets\jntm3.png,jntm3.png ^
-  /resource:assets\jntm4.png,jntm4.png ^
+  /resource:assets\naishu_idle.png,naishu_idle.png ^
+  /resource:assets\naishu_blink.png,naishu_blink.png ^
+  /resource:assets\naishu_front.png,naishu_front.png ^
+  /resource:assets\naishu_look.png,naishu_look.png ^
+  /resource:assets\naishu_sad.png,naishu_sad.png ^
+  /resource:assets\naishu_rest.png,naishu_rest.png ^
+  /resource:assets\naishu_point.png,naishu_point.png ^
+  /resource:assets\naishu_run1.png,naishu_run1.png ^
+  /resource:assets\naishu_run2.png,naishu_run2.png ^
+  /resource:assets\naishu_run3.png,naishu_run3.png ^
+  /resource:assets\naishu_run4.png,naishu_run4.png ^
+  /resource:assets\naishu_run5.png,naishu_run5.png ^
+  /resource:assets\naishu_run6.png,naishu_run6.png ^
+  /resource:assets\naishu_wave1.png,naishu_wave1.png ^
+  /resource:assets\naishu_wave2.png,naishu_wave2.png ^
+  /resource:assets\naishu_wave3.png,naishu_wave3.png ^
+  /resource:assets\naishu_wave4.png,naishu_wave4.png ^
+  /resource:assets\naishu_jump1.png,naishu_jump1.png ^
+  /resource:assets\naishu_jump2.png,naishu_jump2.png ^
+  /resource:assets\naishu_jump3.png,naishu_jump3.png ^
+  /resource:assets\naishu_jump4.png,naishu_jump4.png ^
   /resource:assets\baji.wav,baji.wav ^
   /resource:assets\gulp.wav,gulp.wav ^
   /resource:assets\laugh.wav,laugh.wav ^
@@ -85,6 +98,8 @@ if not exist dist mkdir dist
   /resource:assets\step.wav,step.wav ^
   /resource:assets\slurp.wav,slurp.wav ^
   /resource:assets\burp.wav,burp.wav ^
+  /resource:assets\naishu_voice.wav,naishu_voice.wav ^
+  /resource:assets\naishu_laugh.wav,naishu_laugh.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (

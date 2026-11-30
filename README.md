@@ -1,20 +1,26 @@
 # 奶蛙文件删除器 & 桌面宠物 · Windows & macOS 双端原生版
 
-融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的文件吞咽创意、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的奔跑/招手/鼓掌/思考/张望动作与爆笑音效、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的跳舞/行走/拎起/哭泣音效，以及 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa) 的正脸回眸盯人素材，打造的 **Windows + macOS 双平台原生奶蛙桌宠 & 文件删除器**。
+融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的文件吞咽创意、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的奔跑/招手/鼓掌/思考/张望动作与爆笑音效、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的跳舞/行走/拎起/哭泣音效、[JoeyJia02/naishu-pet](https://github.com/JoeyJia02/naishu-pet) 的奶鼠精灵图，以及 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa) 的正脸回眸盯人素材，打造的 **Windows + macOS 双平台原生奶娃家族桌宠 & 文件删除器**。
 
 ## 特性
 
-- **转过头来看着你（多角度转头 + 回眸盯人）**：
-  - 待机时随鼠标方位自动左右转身并伴随眼珠平滑追踪；鼠标靠近或停在身前时主动转成正脸直勾勾看着你，闲逛停步后也会回眸凝视。
-- **视频同款「召唤奶蛙删掉文件」完整演出**：
-  - 右键文件触发「召唤奶蛙删掉文件」后，奶蛙伴随脚步声跑来停在光标旁 → 转头坏笑 → 伸手指向文件并弹出「是它吗？」确认卡 → 确认后伴随「吸溜」吞掉文件图标 → 吧唧咀嚼 → 响亮「嗝～」一声 → 开怀大笑；
-  - 托盘 / 菜单栏支持切换 **「吃完哒哒跑走（召唤模式）」**，吃完后会哒哒跑出屏幕隐藏，随时可从托盘/菜单栏或再次右键呼出。
-- **分区互动 + 丰富动作秀 + 气泡台词**：
-  - **摸头**：挥手打招呼并冒出可爱气泡；
-  - **戳肚肚**：Q 弹形变并咯咯笑；
-  - **点手脚**：鼓掌喝彩；
-  - **高抛摔落委屈哭泣**：用力向上或向侧甩飞落地后会哭唧唧（`cry.wav`）；
-  - **动作表演菜单**：一键触发招牌魔性舞、**小浣熊摇（我真的特别爱你）**、**鸡你太美（铁山靠）**、比耶吐舌卖萌、挥手、鼓掌、托腮思考、捧腹大笑、委屈哭泣、躺平休息（飘浮 `Zzz`）、右贴边探头。
+- **奶娃家族角色一键切换 + 自定义角色扩展槽**：
+  - 内置 **奶蛙（经典原版）**、**奶鼠（`JoeyJia02/naishu-pet` 高清精灵图 + 萌鼠音效 + 专属台词）**、**暴躁红奶蛙（彩蛋红化皮肤 + 暴躁台词）**；
+  - 支持外部热加载 `characters/<角色名>/`（Windows 位于程序同级 `characters/`，macOS 位于 `~/Library/Application Support/NaiwaFileDeleter/characters/`），菜单可一键打开目录，放入透明 PNG（如奶豆、奶粉）即可自动识别切换。
+- **全素材深度去白边净边**：
+  - 所有角色精灵图经过内部色溢与边缘 Alpha 净边处理，在深色/浅色壁纸上均无 1px 白边或灰边。
+- **转过头来看着你 + 逗宠追逐模式**：
+  - 待机时随鼠标方位左右转身并伴随眼珠追踪；鼠标靠近或停在身前时主动转成正脸直勾勾看着你，闲逛停步后也会回眸凝视；
+  - 开启 **「逗宠模式（追着鼠标跑）」** 后会满屏幕跑去追逐你的光标，追到后停下正脸盯人。
+- **视频同款「召唤奶蛙删掉文件」完整演出 + 扔虚拟小零食**：
+  - 右键文件触发「召唤奶蛙删掉文件」后，角色伴随脚步声跑来停在光标旁 → 转头坏笑 → 伸手指向文件并弹出「是它吗？」确认卡 → 确认后伴随「吸溜」吞掉文件图标 → 吧唧咀嚼 → 响亮「嗝～」一声 → 开怀大笑；
+  - 右键菜单支持 **「扔个虚拟小零食（不删文件）」**，奶鼠吃金黄小奶酪、奶蛙吃香脆小饼干，抛物线飞入嘴中干饭过瘾不伤真文件。
+- **干饭战绩统计 + 健康小助手**：
+  - 自动统计 **今日干饭数量、累计干饭数量及累计释放空间（MB/GB）** 并持久化保存；
+  - 内置 **「开启 25 分钟番茄钟」** 与 **「每 45 分钟久坐/喝水提醒」**，到点主动挥手冒泡提醒。
+- **分区互动 + 丰富动作秀**：
+  - **摸头**：随机比耶吐舌或挥手；**戳肚肚**：Q 弹形变大笑；**点手脚**：鼓掌喝彩；**高抛摔落委屈哭泣**；
+  - **动作表演菜单**：魔性舞蹈、挥手、鼓掌、托腮思考、比耶吐舌卖萌、捧腹大笑、委屈哭泣、躺平休息（飘浮 `Zzz`）、右贴边探头。
 - **实用桌宠设置 & 双端安全删除**：
   - **全屏应用自动隐藏**、**音效静音开关**、**始终置顶开关**、**气泡台词开关**、**一键归位到右下角**、**开机自启**；
   - **Windows** 采用 COM `IFileOperation`（`FOFX_RECYCLEONDELETE`）+ 文件句柄标识校验，只进回收站；
@@ -69,4 +75,5 @@ chmod +x build_mac.sh
 - 高清透明帧与眼神跟随图层设计借鉴自 [jiasjdia/naiwa](https://github.com/jiasjdia/naiwa)。
 - 舞蹈序列帧、行走/拎起/委屈/躺平/哭泣音效与托盘设计借鉴自 [LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet)（MIT License）。
 - 奔跑/招手/鼓掌/思考/张望帧与爆笑原声音效来自 [Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper)（MIT License）。
+- 奶鼠角色精灵图借鉴自 [JoeyJia02/naishu-pet](https://github.com/JoeyJia02/naishu-pet)（MIT License）。
 - 正脸回眸盯人素材借鉴自 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa)（MIT License）。

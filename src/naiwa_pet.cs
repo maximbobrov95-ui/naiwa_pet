@@ -301,7 +301,32 @@ static class Nat
 enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
-    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, RaccoonDance, JntmDance, Think, Peace, DropFall, Cry
+    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry, Snack
+}
+
+class CustomRoleSet
+{
+    public string Name;
+    public Dictionary<string, Bitmap> Frames = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
+    public SoundPlayer LaughSnd;
+    public SoundPlayer GreetSnd;
+
+    public Bitmap Get(string key)
+    {
+        Bitmap b;
+        if (Frames.TryGetValue(key, out b)) return b;
+        if (Frames.TryGetValue("idle.png", out b)) return b;
+        return null;
+    }
+
+    public void DisposeAll()
+    {
+        foreach (Bitmap b in Frames.Values)
+            if (b != null) b.Dispose();
+        Frames.Clear();
+        if (LaughSnd != null) { LaughSnd.Dispose(); LaughSnd = null; }
+        if (GreetSnd != null) { GreetSnd.Dispose(); GreetSnd = null; }
+    }
 }
 
 class Pet : Form
@@ -343,9 +368,13 @@ class Pet : Form
     Bitmap[] imgClaps = new Bitmap[4];
     Bitmap[] imgThinks = new Bitmap[4];
     Bitmap[] imgDances = new Bitmap[6];
-    Bitmap[] imgRaccoons = new Bitmap[4];
-    Bitmap[] imgJntms = new Bitmap[4];
-    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp;
+    Bitmap imgNaishuIdle, imgNaishuBlink, imgNaishuFront, imgNaishuLook, imgNaishuSad, imgNaishuRest, imgNaishuPoint;
+    Bitmap[] imgNaishuRuns = new Bitmap[6];
+    Bitmap[] imgNaishuWaves = new Bitmap[4];
+    Bitmap[] imgNaishuJumps = new Bitmap[4];
+    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaishuLaugh;
+    ImageAttributes redNaiwaAttrs;
+    Dictionary<string, CustomRoleSet> customRoles = new Dictionary<string, CustomRoleSet>(StringComparer.OrdinalIgnoreCase);
     Font fTitle, fBody, fSub, fBtn;
     StringFormat centerFmt;
 
@@ -414,7 +443,8 @@ class Pet : Form
     Bitmap targetIcon = null;
     string startupWarning = null;
 
-    // 偏好设置
+    // 偏好设置 / 角色 / 统计 / 提醒
+    string activeRole = "naiwa"; // "naiwa", "naishu", "red_naiwa", or "custom:<dir>"
     bool autoThrowAfterEat = false;
     bool autoStroll = true;
     bool runAwayAfterEat = false;
@@ -422,6 +452,15 @@ class Pet : Form
     bool autoHideFullscreen = true;
     bool soundMuted = false;
     bool alwaysOnTop = true;
+    bool chaseMouseMode = false;
+    bool isChasingMouse = false;
+    bool waterReminderEnabled = false;
+    long pomodoroEndMs = -1;
+    long nextWaterReminderMs = -1;
+    string statsDate = "";
+    int todayDeletedCount = 0;
+    int totalDeletedCount = 0;
+    long totalFreedBytes = 0;
     bool hiddenByFullscreen = false;
     bool userHidden = false;
     string queuedSummonPath = null;
@@ -432,7 +471,21 @@ class Pet : Form
         "摸头随机比耶，戳肚狂笑，甩飞会哭哦～",
         "我警告你，再摸鱼我就要斜眼盯你了！",
         "肚子好饿…有没有不要的 PPT 或废截图？",
-        "练习时长两年半，就等你喂个垃圾文件～"
+        "开启「逗宠模式」我就能满屏幕追着你跑～"
+    };
+
+    static readonly string[] NaishuIdleLines = new string[] {
+        "吱吱～本鼠今天也很乖哦！",
+        "有没有奶酪味的小文件给我啃一口？",
+        "大耳朵都竖起来了！在听你摸鱼呢～",
+        "丢个虚拟小零食给我吃嘛，吱～"
+    };
+
+    static readonly string[] RedNaiwaIdleLines = new string[] {
+        "哼！别惹本红蛙！有什么垃圾赶紧端上来！",
+        "看着桌面这么乱本红蛙就火大！快喂我！",
+        "再不动鼠标，本红蛙可要自己找文件啃了！",
+        "暴躁归暴躁，干饭和删文件我是专业的！"
     };
 
     public Pet(string[] args)
@@ -492,10 +545,30 @@ class Pet : Form
             imgThinks[i] = LoadOptionalImg("think" + (i + 1) + ".png", imgLookFront);
         for (int i = 0; i < 6; i++)
             imgDances[i] = LoadOptionalImg("dance" + (i + 1) + ".png", imgLaughs[i % 6]);
+
+        imgNaishuIdle = LoadOptionalImg("naishu_idle.png", imgIdle);
+        imgNaishuBlink = LoadOptionalImg("naishu_blink.png", imgNaishuIdle);
+        imgNaishuFront = LoadOptionalImg("naishu_front.png", imgNaishuIdle);
+        imgNaishuLook = LoadOptionalImg("naishu_look.png", imgNaishuFront);
+        imgNaishuSad = LoadOptionalImg("naishu_sad.png", imgNaishuIdle);
+        imgNaishuRest = LoadOptionalImg("naishu_rest.png", imgNaishuIdle);
+        imgNaishuPoint = LoadOptionalImg("naishu_point.png", imgNaishuFront);
+        for (int i = 0; i < 6; i++)
+            imgNaishuRuns[i] = LoadOptionalImg("naishu_run" + (i + 1) + ".png", imgNaishuIdle);
         for (int i = 0; i < 4; i++)
-            imgRaccoons[i] = LoadOptionalImg("raccoon" + (i + 1) + ".png", imgDances[i % 6]);
+            imgNaishuWaves[i] = LoadOptionalImg("naishu_wave" + (i + 1) + ".png", imgNaishuFront);
         for (int i = 0; i < 4; i++)
-            imgJntms[i] = LoadOptionalImg("jntm" + (i + 1) + ".png", imgDances[i % 6]);
+            imgNaishuJumps[i] = LoadOptionalImg("naishu_jump" + (i + 1) + ".png", imgNaishuFront);
+
+        ColorMatrix cmRed = new ColorMatrix(new float[][] {
+            new float[] { 1.08f, -0.35f, -0.20f, 0f, 0f },
+            new float[] { 0.06f,  0.90f,  0.10f, 0f, 0f },
+            new float[] { 0.04f,  0.35f,  1.00f, 0f, 0f },
+            new float[] { 0f,     0f,     0f,    1f, 0f },
+            new float[] { 0.04f, -0.02f,  0f,    0f, 1f }
+        });
+        redNaiwaAttrs = new ImageAttributes();
+        redNaiwaAttrs.SetColorMatrix(cmRed);
 
         RebuildFonts();
 
@@ -508,8 +581,15 @@ class Pet : Form
             sdStep = LoadSnd("step.wav");
             sdSlurp = LoadSnd("slurp.wav");
             sdBurp = LoadSnd("burp.wav");
+            sdNaishuVoice = LoadSnd("naishu_voice.wav");
+            sdNaishuLaugh = LoadSnd("naishu_laugh.wav");
         }
         catch { }
+
+        EnsureCharactersDirReadme();
+        RefreshCustomRoles();
+        if (waterReminderEnabled)
+            nextWaterReminderMs = clock.ElapsedMilliseconds + 45L * 60L * 1000L;
 
         List<string> fileArgs = ExtractFileArgs(args);
         if (fileArgs.Count > 1)
@@ -589,8 +669,19 @@ class Pet : Form
             DisposeBmpArray(imgClaps);
             DisposeBmpArray(imgThinks);
             DisposeBmpArray(imgDances);
-            DisposeBmpArray(imgRaccoons);
-            DisposeBmpArray(imgJntms);
+            DisposeBmp(ref imgNaishuIdle);
+            DisposeBmp(ref imgNaishuBlink);
+            DisposeBmp(ref imgNaishuFront);
+            DisposeBmp(ref imgNaishuLook);
+            DisposeBmp(ref imgNaishuSad);
+            DisposeBmp(ref imgNaishuRest);
+            DisposeBmp(ref imgNaishuPoint);
+            DisposeBmpArray(imgNaishuRuns);
+            DisposeBmpArray(imgNaishuWaves);
+            DisposeBmpArray(imgNaishuJumps);
+            if (redNaiwaAttrs != null) { redNaiwaAttrs.Dispose(); redNaiwaAttrs = null; }
+            foreach (CustomRoleSet rs in customRoles.Values) rs.DisposeAll();
+            customRoles.Clear();
 
             DisposeSnd(ref sdBaji);
             DisposeSnd(ref sdGulp);
@@ -599,6 +690,8 @@ class Pet : Form
             DisposeSnd(ref sdStep);
             DisposeSnd(ref sdSlurp);
             DisposeSnd(ref sdBurp);
+            DisposeSnd(ref sdNaishuVoice);
+            DisposeSnd(ref sdNaishuLaugh);
         }
         base.Dispose(disposing);
     }
@@ -683,6 +776,20 @@ class Pet : Form
                     autoHideFullscreen = Convert.ToInt32(rk.GetValue("autoHideFullscreen", 1)) == 1;
                     soundMuted = Convert.ToInt32(rk.GetValue("soundMuted", 0)) == 1;
                     alwaysOnTop = Convert.ToInt32(rk.GetValue("alwaysOnTop", 1)) == 1;
+                    chaseMouseMode = Convert.ToInt32(rk.GetValue("chaseMouseMode", 0)) == 1;
+                    waterReminderEnabled = Convert.ToInt32(rk.GetValue("waterReminder", 0)) == 1;
+                    object rv = rk.GetValue("activeRole", "naiwa");
+                    if (rv != null && rv.ToString().Length > 0) activeRole = rv.ToString();
+                    string todayStr = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                    object dv = rk.GetValue("statsDate", todayStr);
+                    statsDate = (dv != null) ? dv.ToString() : todayStr;
+                    todayDeletedCount = (statsDate == todayStr) ? Convert.ToInt32(rk.GetValue("todayDeletedCount", 0)) : 0;
+                    statsDate = todayStr;
+                    totalDeletedCount = Convert.ToInt32(rk.GetValue("totalDeletedCount", 0));
+                    long fb = 0;
+                    object fbv = rk.GetValue("totalFreedBytes", "0");
+                    if (fbv != null) long.TryParse(fbv.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out fb);
+                    totalFreedBytes = Math.Max(0L, fb);
                     object sv = rk.GetValue("sizeScale", "1.00");
                     float parsed;
                     if (sv != null && float.TryParse(sv.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
@@ -743,6 +850,13 @@ class Pet : Form
                     rk.SetValue("autoHideFullscreen", autoHideFullscreen ? 1 : 0, RegistryValueKind.DWord);
                     rk.SetValue("soundMuted", soundMuted ? 1 : 0, RegistryValueKind.DWord);
                     rk.SetValue("alwaysOnTop", alwaysOnTop ? 1 : 0, RegistryValueKind.DWord);
+                    rk.SetValue("chaseMouseMode", chaseMouseMode ? 1 : 0, RegistryValueKind.DWord);
+                    rk.SetValue("waterReminder", waterReminderEnabled ? 1 : 0, RegistryValueKind.DWord);
+                    rk.SetValue("activeRole", activeRole, RegistryValueKind.String);
+                    rk.SetValue("statsDate", statsDate, RegistryValueKind.String);
+                    rk.SetValue("todayDeletedCount", todayDeletedCount, RegistryValueKind.DWord);
+                    rk.SetValue("totalDeletedCount", totalDeletedCount, RegistryValueKind.DWord);
+                    rk.SetValue("totalFreedBytes", totalFreedBytes.ToString(CultureInfo.InvariantCulture), RegistryValueKind.String);
                     rk.SetValue("sizeScale", sizeScale.ToString("0.00", CultureInfo.InvariantCulture), RegistryValueKind.String);
                 }
             }
@@ -1065,7 +1179,7 @@ class Pet : Form
                 string full = TryResolveFullPath(dropped);
                 if (full != null && Nat.GetFileIdentity(full).Valid)
                 {
-                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
+                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
                         SetState(St.Idle);
                     if (st == St.Idle)
                     {
@@ -1138,7 +1252,7 @@ class Pet : Form
         }
         else
         {
-            ShowTempBubble("本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键还可看我跳舞！", 4200, true);
+            ShowTempBubble(GetRoleStartupGreeting(), 4200, true);
         }
     }
 
@@ -1192,7 +1306,7 @@ class Pet : Form
         if (bubbleClearTick >= 0 && tickN >= bubbleClearTick)
         {
             bubbleClearTick = -1;
-            if (st == St.Idle || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
+            if (st == St.Idle || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
             {
                 bubbleText = "";
                 Render();
@@ -1208,7 +1322,10 @@ class Pet : Form
         RunPending();
 
         if (tickN % 20 == 0)
+        {
             CheckFullscreenAutoHide();
+            CheckHealthReminders();
+        }
 
         if (!Visible) return;
 
@@ -1244,6 +1361,27 @@ class Pet : Form
                 }
 
                 UpdateHeadAndEyes(ref redraw);
+
+                if (chaseMouseMode && !dragging)
+                {
+                    if (StepChaseMouse())
+                    {
+                        isChasingMouse = true;
+                        redraw = true;
+                    }
+                    else
+                    {
+                        if (isChasingMouse)
+                        {
+                            isChasingMouse = false;
+                            lookMode = 1;
+                            stareEndTick = tickN + 50;
+                        }
+                        if (tickN % 2 == 0) redraw = true;
+                    }
+                    break;
+                }
+                isChasingMouse = false;
 
                 if (autoStroll && !dragging && bubbleText.Length == 0 && lookMode != 3 && strollStepsLeft <= 0 && tickN >= nextStrollTick)
                 {
@@ -1297,7 +1435,7 @@ class Pet : Form
                         }
                         else if (bubblesEnabled)
                         {
-                            ShowTempBubble(IdleLines[rng.Next(IdleLines.Length)], 2600);
+                            ShowTempBubble(GetRandomIdleLine(), 2600);
                         }
                     }
                     if (tickN % 2 == 0) redraw = true;
@@ -1308,19 +1446,34 @@ class Pet : Form
             case St.Wave:
             case St.Clap:
             case St.Dance:
-            case St.RaccoonDance:
-            case St.JntmDance:
             case St.Think:
             case St.Peace:
                 if (st == St.Wave && Elapsed() > 1600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Clap && Elapsed() > 1700) { ReturnToIdleWithStare(); return; }
                 if (st == St.Dance && Elapsed() > 4200) { ReturnToIdleWithStare(); return; }
-                if (st == St.RaccoonDance && Elapsed() > 5200) { ReturnToIdleWithStare(); return; }
-                if (st == St.JntmDance && Elapsed() > 5200) { ReturnToIdleWithStare(); return; }
                 if (st == St.Think && Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Peace && Elapsed() > 2400) { ReturnToIdleWithStare(); return; }
                 if (st == St.Rest || tickN % 2 == 0) redraw = true;
                 break;
+
+            case St.Snack:
+                {
+                    double el = Elapsed();
+                    if (el >= 520 && el - 25 < 520)
+                    {
+                        Play(sdBaji);
+                        springPos = 0.08f;
+                        springVel = -0.34f;
+                    }
+                    if (el >= 1350)
+                    {
+                        ReturnToIdleWithStare();
+                        ShowTempBubble(activeRole == "naishu" ? "吱吱！芝士就是力量～真香！" : (activeRole == "red_naiwa" ? "哼！小饼干勉强及格，下次来个大文件！" : "啊呜！真香～不用删文件也能干饭！"), 2200);
+                        return;
+                    }
+                    redraw = true;
+                    break;
+                }
 
             case St.Cry:
                 if (Elapsed() > 2300)
@@ -1847,7 +2000,7 @@ class Pet : Form
             if (dblClickTimer != null) dblClickTimer.Stop();
             if (singleClickTimer != null) singleClickTimer.Stop();
             recentClickMs.Clear();
-            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
+            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
                 SetState(St.Idle);
         }
         if (moved)
@@ -1909,7 +2062,7 @@ class Pet : Form
             UnpeekToIdle();
             return;
         }
-        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
+        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
         {
             SetState(St.Idle);
             ClearBubbleImmediate();
@@ -2031,31 +2184,15 @@ class Pet : Form
     {
         strollStepsLeft = 0;
         SetState(St.Dance);
-        ShowTempBubble("看我跳支魔性广场舞～♪", 3600);
+        ShowTempBubble(activeRole == "naishu" ? "吱吱♪ 小鼠蹦迪上线！" : "看我跳支魔性广场舞～♪", 3600);
         Render();
     }
 
-    void StartRaccoonDance()
+    void StartThrowSnack()
     {
         strollStepsLeft = 0;
-        SetState(St.RaccoonDance);
-        string[] msgs = new string[] {
-            "我真的特别爱你～♪ 小浣熊摇起来！",
-            "小浣熊上线！摇起来根本停不下来～♥"
-        };
-        ShowTempBubble(msgs[rng.Next(msgs.Length)], 4400);
-        Render();
-    }
-
-    void StartJntmDance()
-    {
-        strollStepsLeft = 0;
-        SetState(St.JntmDance);
-        string[] msgs = new string[] {
-            "练习时长两年半！鸡你太美～♪",
-            "全民制作人们大家好～看本蛙铁山靠！"
-        };
-        ShowTempBubble(msgs[rng.Next(msgs.Length)], 4400);
+        SetState(St.Snack);
+        ClearBubbleImmediate();
         Render();
     }
 
@@ -2106,7 +2243,7 @@ class Pet : Form
         menu.Items.Add(visItem);
 
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
-            st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry);
+            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack);
 
         ToolStripMenuItem feedItem = new ToolStripMenuItem("喂它吃个文件…");
         feedItem.Enabled = canInteract;
@@ -2118,20 +2255,38 @@ class Pet : Form
         };
         menu.Items.Add(feedItem);
 
+        ToolStripMenuItem snackItem = new ToolStripMenuItem("扔个虚拟小零食（不删文件）");
+        snackItem.Enabled = canInteract;
+        snackItem.Click += delegate
+        {
+            ShowFromTray();
+            StartThrowSnack();
+        };
+        menu.Items.Add(snackItem);
+
+        ToolStripMenuItem roleRoot = new ToolStripMenuItem("切换家族角色");
+        RefreshCustomRoles();
+        AddRoleMenuItem(roleRoot, "奶蛙（经典原版）", "naiwa");
+        AddRoleMenuItem(roleRoot, "奶鼠（萌鼠原声版）", "naishu");
+        AddRoleMenuItem(roleRoot, "暴躁红奶蛙（彩蛋）", "red_naiwa");
+        foreach (string cname in customRoles.Keys)
+            AddRoleMenuItem(roleRoot, "自定义：" + cname, "custom:" + cname);
+        roleRoot.DropDownItems.Add(new ToolStripSeparator());
+        ToolStripMenuItem openRoleDir = new ToolStripMenuItem("打开自定义角色文件夹（可放奶豆/奶粉）…");
+        openRoleDir.Click += delegate { OpenCustomCharactersFolder(); };
+        roleRoot.DropDownItems.Add(openRoleDir);
+        menu.Items.Add(roleRoot);
+
+        ToolStripMenuItem statsItem = new ToolStripMenuItem(FormatStatsLabel());
+        statsItem.Enabled = false;
+        menu.Items.Add(statsItem);
+
         ToolStripMenuItem actRoot = new ToolStripMenuItem("动作表演");
         actRoot.Enabled = canInteract;
 
-        ToolStripMenuItem actDance = new ToolStripMenuItem("招牌魔性舞蹈");
+        ToolStripMenuItem actDance = new ToolStripMenuItem("跳舞表演");
         actDance.Click += delegate { ShowFromTray(); StartDance(); };
         actRoot.DropDownItems.Add(actDance);
-
-        ToolStripMenuItem actRaccoon = new ToolStripMenuItem("小浣熊摇（我真的特别爱你）");
-        actRaccoon.Click += delegate { ShowFromTray(); StartRaccoonDance(); };
-        actRoot.DropDownItems.Add(actRaccoon);
-
-        ToolStripMenuItem actJntm = new ToolStripMenuItem("鸡你太美（铁山靠）");
-        actJntm.Click += delegate { ShowFromTray(); StartJntmDance(); };
-        actRoot.DropDownItems.Add(actJntm);
 
         ToolStripMenuItem actWave = new ToolStripMenuItem("挥手打招呼");
         actWave.Click += delegate { ShowFromTray(); StartWave(false); };
@@ -2198,6 +2353,52 @@ class Pet : Form
             if (st == St.Idle && Visible) ShowTempBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", 2000);
         };
         menu.Items.Add(strollItem);
+
+        ToolStripMenuItem chaseItem = new ToolStripMenuItem("逗宠模式（追着鼠标跑）");
+        chaseItem.Checked = chaseMouseMode;
+        chaseItem.Click += delegate
+        {
+            chaseMouseMode = !chaseMouseMode;
+            SaveSettings();
+            if (st == St.Idle && Visible)
+                ShowTempBubble(chaseMouseMode ? "抓到了！我要满屏幕追你的鼠标啦～" : "追累了～切回佛系散步模式！", 2200);
+        };
+        menu.Items.Add(chaseItem);
+
+        ToolStripMenuItem healthRoot = new ToolStripMenuItem("健康小助手");
+        string pomoLabel = (pomodoroEndMs > 0)
+            ? ("取消番茄钟（剩约 " + Math.Max(1, (int)Math.Ceiling((pomodoroEndMs - clock.ElapsedMilliseconds) / 60000.0)) + " 分钟）")
+            : "开启 25 分钟番茄钟";
+        ToolStripMenuItem pomoItem = new ToolStripMenuItem(pomoLabel);
+        pomoItem.Checked = (pomodoroEndMs > 0);
+        pomoItem.Click += delegate
+        {
+            if (pomodoroEndMs > 0)
+            {
+                pomodoroEndMs = -1;
+                if (st == St.Idle && Visible) ShowTempBubble("已取消番茄钟～", 1800);
+            }
+            else
+            {
+                pomodoroEndMs = clock.ElapsedMilliseconds + 25L * 60L * 1000L;
+                ShowFromTray();
+                ShowTempBubble("🍅 25 分钟番茄钟启动！专注干活，到点本蛙喊你～", 2600, true);
+            }
+        };
+        healthRoot.DropDownItems.Add(pomoItem);
+
+        ToolStripMenuItem waterItem = new ToolStripMenuItem("每 45 分钟久坐/喝水提醒");
+        waterItem.Checked = waterReminderEnabled;
+        waterItem.Click += delegate
+        {
+            waterReminderEnabled = !waterReminderEnabled;
+            nextWaterReminderMs = waterReminderEnabled ? (clock.ElapsedMilliseconds + 45L * 60L * 1000L) : -1;
+            SaveSettings();
+            if (st == St.Idle && Visible)
+                ShowTempBubble(waterReminderEnabled ? "💧 已开启！每 45 分钟本蛙督促你喝口水～" : "已关闭喝水提醒", 2200);
+        };
+        healthRoot.DropDownItems.Add(waterItem);
+        menu.Items.Add(healthRoot);
 
         ToolStripMenuItem bubbleItem = new ToolStripMenuItem("气泡台词");
         bubbleItem.Checked = bubblesEnabled;
@@ -2460,6 +2661,7 @@ class Pet : Form
 
         Thread worker = new Thread(delegate()
         {
+            long estBytes = EstimateTargetBytes(pathCopy);
             bool changed;
             bool ok = Nat.RecycleStrictly(pathCopy, idCopy, out changed);
             if (!IsDisposed && IsHandleCreated)
@@ -2485,6 +2687,7 @@ class Pet : Form
                             Render();
                             return;
                         }
+                        RecordFeedStats(estBytes);
                         SetState(St.Chew);
                         chewN = 0;
                         bubbleText = "吧唧…吧唧…有点塞牙但真香…";
@@ -2521,7 +2724,7 @@ class Pet : Form
         SetState(St.Laugh);
         if (!shortOnly)
             bubbleText = fromEating ? "嗝～爽歪歪！已安全送进回收站！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！笑死本蛙了！";
-        Play(sdLaugh);
+        PlayRoleLaugh();
         Render();
     }
 
@@ -2602,7 +2805,12 @@ class Pet : Form
             switch (st)
             {
                 case St.Idle:
-                    if (strollStepsLeft > 0 && !IsCursorOverFrog())
+                    if (isChasingMouse)
+                    {
+                        img = imgRuns[(tickN / 3) % 6];
+                        flipX = facingRight;
+                    }
+                    else if (strollStepsLeft > 0 && !IsCursorOverFrog())
                     {
                         img = imgWalks[(tickN / 4) % 8];
                         flipX = (strollDir > 0);
@@ -2668,27 +2876,22 @@ class Pet : Form
                         break;
                     }
 
-                case St.RaccoonDance:
+                case St.Snack:
                     {
-                        int[] seq = new int[] { 0, 1, 2, 1, 0, 1, 2, 3 };
-                        int idx = seq[(tickN / 7) % seq.Length];
-                        img = imgRaccoons[idx];
                         double el = Elapsed();
-                        float phase = (float)Math.Sin(el * 0.019);
-                        offsetY = -Math.Abs(phase) * 7f * sc;
-                        deg = (float)Math.Sin(el * 0.010) * 5.5f;
-                        break;
-                    }
-
-                case St.JntmDance:
-                    {
-                        int[] seq = new int[] { 0, 1, 0, 1, 2, 2, 3, 3 };
-                        int idx = seq[(tickN / 6) % seq.Length];
-                        img = imgJntms[idx];
-                        double el = Elapsed();
-                        float phase = (float)Math.Sin(el * 0.021);
-                        offsetY = -Math.Abs(phase) * 8f * sc;
-                        deg = (float)Math.Sin(el * 0.015) * 4.0f;
+                        if (el < 520)
+                        {
+                            img = imgMouth;
+                            scaleX = 1.02f;
+                            scaleY = 0.99f;
+                        }
+                        else
+                        {
+                            img = (((int)((el - 520) / 140.0)) % 2 == 0) ? imgChew : imgBlink;
+                            float phase = (float)Math.Sin(el * 0.024);
+                            scaleX = 1f + 0.035f * phase + springPos;
+                            scaleY = 1f - 0.032f * phase - springPos * 0.85f;
+                        }
                         break;
                     }
 
@@ -2791,13 +2994,15 @@ class Pet : Form
             }
         }
 
+        img = MapImageForActiveRole(img, ref drawEyes, flipX);
+
         if (st == St.Throw)
         {
             float cx = W / 2f, cy = frogBottom - size / 2f;
             GraphicsState gs = g.Save();
             g.TranslateTransform(cx, cy);
             g.RotateTransform(deg);
-            g.DrawImage(img, -size / 2f, -size / 2f, size, size);
+            DrawRoleImage(g, img, new RectangleF(-size / 2f, -size / 2f, size, size));
             g.Restore(gs);
             return;
         }
@@ -2826,10 +3031,356 @@ class Pet : Form
 
         if (st == St.Rest)
             DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.62f);
-        else if (st == St.RaccoonDance)
-            DrawDanceAccents(g, anchorX, anchorY - drawH, false);
-        else if (st == St.JntmDance)
-            DrawDanceAccents(g, anchorX, anchorY - drawH, true);
+        else if (st == St.Snack)
+            DrawSnackArc(g);
+    }
+
+    void DrawSnackArc(Graphics g)
+    {
+        double el = Elapsed();
+        if (el >= 520) return;
+        float t = (float)(el / 520.0);
+        float x0 = W * 0.14f, y0 = frogTop - 20f * sc;
+        float x1 = W / 2f + 0.06f * FROG, y1 = frogTop + 0.22f * FROG;
+        float sx = x0 + (x1 - x0) * t;
+        float sy = y0 + (y1 - y0) * t - (float)Math.Sin(t * Math.PI) * 52f * sc;
+        float sz = (34f - 12f * t) * sc;
+        GraphicsState gs = g.Save();
+        g.TranslateTransform(sx, sy);
+        g.RotateTransform(t * 280f);
+        if (activeRole == "naishu")
+        {
+            // 金黄小奶酪三角
+            PointF[] tri = new PointF[] { new PointF(-sz * 0.5f, sz * 0.35f), new PointF(sz * 0.5f, sz * 0.25f), new PointF(-sz * 0.1f, -sz * 0.45f) };
+            using (SolidBrush cb = new SolidBrush(Color.FromArgb(255, 212, 68))) g.FillPolygon(cb, tri);
+            using (Pen cp = new Pen(Color.FromArgb(196, 132, 24), 2f * dpiScale)) g.DrawPolygon(cp, tri);
+            using (SolidBrush hb = new SolidBrush(Color.FromArgb(230, 165, 35)))
+            {
+                g.FillEllipse(hb, -sz * 0.18f, -sz * 0.08f, sz * 0.16f, sz * 0.16f);
+                g.FillEllipse(hb, sz * 0.08f, sz * 0.06f, sz * 0.12f, sz * 0.12f);
+            }
+        }
+        else
+        {
+            // 香脆小饼干圆块
+            RectangleF br = new RectangleF(-sz * 0.45f, -sz * 0.45f, sz * 0.9f, sz * 0.9f);
+            using (SolidBrush bb = new SolidBrush(Color.FromArgb(236, 178, 92))) g.FillEllipse(bb, br);
+            using (Pen bp = new Pen(Color.FromArgb(156, 98, 36), 2f * dpiScale)) g.DrawEllipse(bp, br);
+            using (SolidBrush cb = new SolidBrush(Color.FromArgb(110, 62, 24)))
+            {
+                g.FillEllipse(cb, -sz * 0.2f, -sz * 0.15f, sz * 0.13f, sz * 0.13f);
+                g.FillEllipse(cb, sz * 0.08f, sz * 0.05f, sz * 0.13f, sz * 0.13f);
+                g.FillEllipse(cb, -sz * 0.04f, sz * 0.16f, sz * 0.11f, sz * 0.11f);
+            }
+        }
+        g.Restore(gs);
+    }
+
+    void DrawRoleImage(Graphics g, Image img, RectangleF dst)
+    {
+        if (activeRole == "red_naiwa" && redNaiwaAttrs != null)
+        {
+            PointF[] pts = new PointF[] { new PointF(dst.Left, dst.Top), new PointF(dst.Right, dst.Top), new PointF(dst.Left, dst.Bottom) };
+            g.DrawImage(img, pts, new RectangleF(0, 0, img.Width, img.Height), GraphicsUnit.Pixel, redNaiwaAttrs);
+        }
+        else
+        {
+            g.DrawImage(img, dst);
+        }
+    }
+
+    Image MapImageForActiveRole(Image rawImg, ref bool drawEyes, bool flipX)
+    {
+        if (activeRole == "naiwa" || activeRole == "red_naiwa") return rawImg;
+
+        if (activeRole == "naishu")
+        {
+            drawEyes = false;
+            if (dragging && moved) return imgNaishuJumps[(tickN / 4) % 4];
+            switch (st)
+            {
+                case St.Idle:
+                    if (isChasingMouse || (strollStepsLeft > 0 && !IsCursorOverFrog())) return imgNaishuRuns[(tickN / 3) % 6];
+                    if (isBlinking) return imgNaishuBlink;
+                    if (lookMode == 1 || lookMode == 2) return imgNaishuFront;
+                    if (lookMode == 3) return imgNaishuLook;
+                    return imgNaishuIdle;
+                case St.SummonWalk:
+                case St.RunAway: return imgNaishuRuns[(tickN / 3) % 6];
+                case St.SummonGreet: return (Elapsed() < 260) ? imgNaishuFront : imgNaishuJumps[((int)(Elapsed() / 130)) % 4];
+                case St.Wave:
+                case St.Peace: return imgNaishuWaves[(tickN / 5) % 4];
+                case St.Clap:
+                case St.Dance:
+                case St.Laugh:
+                case St.Throw: return imgNaishuJumps[(tickN / 4) % 4];
+                case St.Think:
+                case St.Dialog:
+                case St.Confirm: return imgNaishuPoint;
+                case St.Eat:
+                case St.Deleting:
+                case St.Chew:
+                case St.Burp:
+                case St.Snack: return imgNaishuJumps[(tickN / 5) % 4];
+                case St.Rest: return imgNaishuRest;
+                case St.Sad:
+                case St.Cry:
+                case St.DropFall: return imgNaishuSad;
+                case St.Peek: return imgNaishuLook;
+            }
+            return imgNaishuIdle;
+        }
+
+        if (activeRole.StartsWith("custom:"))
+        {
+            string cname = activeRole.Substring("custom:".Length);
+            CustomRoleSet crs;
+            if (customRoles.TryGetValue(cname, out crs))
+            {
+                drawEyes = false;
+                if (dragging && moved) return crs.Get("hold.png");
+                switch (st)
+                {
+                    case St.Idle:
+                        if (isChasingMouse || (strollStepsLeft > 0 && !IsCursorOverFrog())) return crs.Get("walk" + (((tickN / 4) % 8) + 1) + ".png");
+                        if (isBlinking) return crs.Get("blink.png");
+                        if (lookMode >= 1) return crs.Get("look_front.png");
+                        return crs.Get("idle.png");
+                    case St.SummonWalk:
+                    case St.RunAway: return crs.Get("run" + (((tickN / 3) % 6) + 1) + ".png");
+                    case St.Wave: return crs.Get("wave" + (((tickN / 5) % 4) + 1) + ".png");
+                    case St.Clap: return crs.Get("clap" + (((tickN / 5) % 4) + 1) + ".png");
+                    case St.Dance: return crs.Get("dance" + (((tickN / 4) % 6) + 1) + ".png");
+                    case St.Laugh:
+                    case St.Throw: return crs.Get("laugh" + (((tickN / 4) % 6) + 1) + ".png");
+                    case St.Rest: return crs.Get("rest.png");
+                    case St.Sad:
+                    case St.Cry: return crs.Get("sad.png");
+                    case St.Confirm: return crs.Get("point.png");
+                    case St.Peace: return crs.Get("peace.png");
+                    default: return crs.Get("idle.png");
+                }
+            }
+        }
+        return rawImg;
+    }
+
+    void PlayRoleLaugh()
+    {
+        if (activeRole == "naishu" && sdNaishuLaugh != null) { Play(sdNaishuLaugh); return; }
+        if (activeRole.StartsWith("custom:"))
+        {
+            CustomRoleSet crs;
+            if (customRoles.TryGetValue(activeRole.Substring("custom:".Length), out crs) && crs.LaughSnd != null)
+            {
+                Play(crs.LaughSnd);
+                return;
+            }
+        }
+        Play(sdLaugh);
+    }
+
+    void PlayRoleGreet()
+    {
+        if (activeRole == "naishu" && sdNaishuVoice != null) { Play(sdNaishuVoice); return; }
+        if (activeRole.StartsWith("custom:"))
+        {
+            CustomRoleSet crs;
+            if (customRoles.TryGetValue(activeRole.Substring("custom:".Length), out crs) && crs.GreetSnd != null)
+            {
+                Play(crs.GreetSnd);
+                return;
+            }
+        }
+        Play(sdBaji);
+    }
+
+    string GetRoleStartupGreeting()
+    {
+        if (activeRole == "naishu")
+            return "吱吱～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～";
+        if (activeRole == "red_naiwa")
+            return "暴躁红奶蛙报到！看哪个文件不顺眼，\n赶紧喂我一口吞掉它！";
+        return "本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键可切换奶娃家族角色！";
+    }
+
+    string GetRandomIdleLine()
+    {
+        if (activeRole == "naishu") return NaishuIdleLines[rng.Next(NaishuIdleLines.Length)];
+        if (activeRole == "red_naiwa") return RedNaiwaIdleLines[rng.Next(RedNaiwaIdleLines.Length)];
+        return IdleLines[rng.Next(IdleLines.Length)];
+    }
+
+    void AddRoleMenuItem(ToolStripMenuItem parent, string label, string roleKey)
+    {
+        ToolStripMenuItem item = new ToolStripMenuItem(label);
+        item.Checked = (activeRole == roleKey);
+        item.Click += delegate
+        {
+            activeRole = roleKey;
+            SaveSettings();
+            PlayRoleGreet();
+            ShowFromTray();
+            SetState(St.Wave);
+            ShowTempBubble("切换完成！" + GetRoleStartupGreeting().Split('\n')[0], 2400, true);
+            Render();
+        };
+        parent.DropDownItems.Add(item);
+    }
+
+    static string CustomCharactersDir()
+    {
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "characters");
+    }
+
+    void EnsureCharactersDirReadme()
+    {
+        try
+        {
+            string dir = CustomCharactersDir();
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            string readme = Path.Combine(dir, "README.txt");
+            if (!File.Exists(readme))
+            {
+                File.WriteAllText(readme,
+                    "在此文件夹下新建子文件夹（例如：奶豆 或 奶粉），放入透明 PNG 即可在菜单「切换家族角色」中使用！\r\n" +
+                    "必需文件：idle.png\r\n" +
+                    "可选文件：blink.png, look_front.png, walk1.png..walk8.png, run1.png..run6.png, wave1.png..wave4.png, laugh1.png..laugh6.png, sad.png, rest.png, point.png, peace.png\r\n",
+                    Encoding.UTF8);
+            }
+        }
+        catch { }
+    }
+
+    void RefreshCustomRoles()
+    {
+        try
+        {
+            string dir = CustomCharactersDir();
+            if (!Directory.Exists(dir)) return;
+            foreach (string sub in Directory.GetDirectories(dir))
+            {
+                string name = Path.GetFileName(sub);
+                if (string.IsNullOrEmpty(name) || customRoles.ContainsKey(name)) continue;
+                string idlePath = Path.Combine(sub, "idle.png");
+                if (!File.Exists(idlePath)) continue;
+                CustomRoleSet crs = new CustomRoleSet();
+                crs.Name = name;
+                foreach (string f in Directory.GetFiles(sub, "*.png"))
+                {
+                    try
+                    {
+                        using (Image tmp = Image.FromFile(f))
+                            crs.Frames[Path.GetFileName(f)] = new Bitmap(tmp);
+                    }
+                    catch { }
+                }
+                if (crs.Frames.ContainsKey("idle.png"))
+                    customRoles[name] = crs;
+                else
+                    crs.DisposeAll();
+            }
+        }
+        catch { }
+    }
+
+    void OpenCustomCharactersFolder()
+    {
+        EnsureCharactersDirReadme();
+        try { Process.Start("explorer.exe", CustomCharactersDir()); } catch { }
+    }
+
+    bool StepChaseMouse()
+    {
+        Point cur = Cursor.Position;
+        float bodyCx = x + W / 2f;
+        float bodyCy = y + frogTop + FROG * 0.48f;
+        float dx = cur.X - bodyCx;
+        float dy = cur.Y - bodyCy;
+        double dist = Math.Sqrt(dx * dx + dy * dy);
+        if (dist < FROG * 0.60) return false;
+        double speed = 9.5 * sc;
+        facingRight = (dx >= 0);
+        int nx = x + (int)Math.Round(dx / dist * speed);
+        int ny = y + (int)Math.Round(dy / dist * speed);
+        Point clamped = ClampOrigin(nx, ny);
+        x = clamped.X;
+        y = clamped.Y;
+        Location = new Point(x, y);
+        return true;
+    }
+
+    void CheckHealthReminders()
+    {
+        long now = clock.ElapsedMilliseconds;
+        if (pomodoroEndMs > 0 && now >= pomodoroEndMs)
+        {
+            pomodoroEndMs = -1;
+            ShowFromTray();
+            SetState(St.Wave);
+            PlayRoleGreet();
+            ShowTempBubble("⏰ 25 分钟番茄钟到啦！快起来伸个懒腰，别卷坏了～", 4500, true);
+            Render();
+            return;
+        }
+        if (waterReminderEnabled && nextWaterReminderMs > 0 && now >= nextWaterReminderMs)
+        {
+            nextWaterReminderMs = now + 45L * 60L * 1000L;
+            ShowFromTray();
+            SetState(St.Wave);
+            PlayRoleGreet();
+            ShowTempBubble("💧 久坐提醒：已经工作 45 分钟啦！喝口水歇一会儿～", 4500, true);
+            Render();
+        }
+    }
+
+    static long EstimateTargetBytes(string fullPath)
+    {
+        try
+        {
+            if (File.Exists(fullPath)) return new FileInfo(fullPath).Length;
+            if (Directory.Exists(fullPath))
+            {
+                long sum = 0;
+                int count = 0;
+                foreach (string f in Directory.GetFiles(fullPath, "*", SearchOption.AllDirectories))
+                {
+                    sum += new FileInfo(f).Length;
+                    if (++count >= 300) break;
+                }
+                return sum;
+            }
+        }
+        catch { }
+        return 0;
+    }
+
+    void RecordFeedStats(long bytes)
+    {
+        string today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (statsDate != today)
+        {
+            statsDate = today;
+            todayDeletedCount = 0;
+        }
+        todayDeletedCount++;
+        totalDeletedCount++;
+        if (bytes > 0) totalFreedBytes += bytes;
+        SaveSettings();
+    }
+
+    string FormatStatsLabel()
+    {
+        string sizeStr;
+        if (totalFreedBytes >= 1024L * 1024L * 1024L)
+            sizeStr = (totalFreedBytes / (1024.0 * 1024.0 * 1024.0)).ToString("0.00", CultureInfo.InvariantCulture) + " GB";
+        else if (totalFreedBytes >= 1024L * 1024L)
+            sizeStr = (totalFreedBytes / (1024.0 * 1024.0)).ToString("0.1", CultureInfo.InvariantCulture) + " MB";
+        else if (totalFreedBytes >= 1024L)
+            sizeStr = (totalFreedBytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture) + " KB";
+        else
+            sizeStr = totalFreedBytes + " B";
+        return "干饭战绩：今日 " + todayDeletedCount + " 个 · 累计 " + totalDeletedCount + " 个（省 " + sizeStr + "）";
     }
 
     void DrawSleepZzz(Graphics g, float sx, float sy)
@@ -2860,54 +3411,9 @@ class Pet : Form
         }
     }
 
-    void DrawDanceAccents(Graphics g, float cx, float topY, bool basketballMode)
-    {
-        float fs = dpiScale * Math.Max(0.85f, sizeScale);
-        for (int i = 0; i < 3; i++)
-        {
-            float p = ((tickN * 0.032f) + i * 0.333f) % 1.0f;
-            float side = (i == 1) ? 0f : ((i == 0) ? -1f : 1f);
-            float px = cx + side * (58f * sc) + (float)Math.Sin(p * 6.283f + i * 2f) * 10f * fs;
-            float py = topY + 24f * fs - p * 42f * fs;
-            int alpha = Math.Max(0, Math.Min(255, (int)(Math.Sin(p * Math.PI) * 245.0)));
-            if (alpha < 15) continue;
-
-            if (basketballMode && i == 1)
-            {
-                float r = 9.5f * fs;
-                RectangleF br = new RectangleF(px - r, py - r, r * 2f, r * 2f);
-                using (SolidBrush ob = new SolidBrush(Color.FromArgb(alpha, 238, 118, 36)))
-                    g.FillEllipse(ob, br);
-                using (Pen kp = new Pen(Color.FromArgb(alpha, 45, 32, 22), 1.4f * fs))
-                {
-                    g.DrawEllipse(kp, br);
-                    g.DrawLine(kp, px - r, py, px + r, py);
-                    g.DrawLine(kp, px, py - r, px, py + r);
-                }
-            }
-            else
-            {
-                string sym = basketballMode ? "♪" : ((i % 2 == 0) ? "♪" : "♥");
-                Color col = (!basketballMode && i % 2 == 1) ? Color.FromArgb(alpha, 242, 92, 128) : Color.FromArgb(alpha, 240, 158, 42);
-                using (GraphicsPath gp = new GraphicsPath())
-                using (FontFamily ff = new FontFamily("Microsoft YaHei UI"))
-                {
-                    gp.AddString(sym, ff, (int)FontStyle.Bold, (16f + 4f * p) * fs, new PointF(px - 8f * fs, py - 8f * fs), StringFormat.GenericDefault);
-                    using (Pen outline = new Pen(Color.FromArgb(alpha, 255, 255, 255), 2.5f * fs))
-                    {
-                        outline.LineJoin = LineJoin.Round;
-                        g.DrawPath(outline, gp);
-                    }
-                    using (SolidBrush fb = new SolidBrush(col))
-                        g.FillPath(fb, gp);
-                }
-            }
-        }
-    }
-
     void DrawBodyAndEyes(Graphics g, Image img, RectangleF dst, bool drawEyes, float scaleX, float scaleY, bool flipX)
     {
-        g.DrawImage(img, dst);
+        DrawRoleImage(g, img, dst);
         if (!drawEyes) return;
 
         RectangleF eyeBox = new RectangleF(

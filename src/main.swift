@@ -23,12 +23,26 @@ enum PetState {
     case wave
     case clap
     case dance
-    case raccoonDance
-    case jntmDance
     case think
     case peace
     case dropFall
     case cry
+    case snack
+}
+
+private final class CustomRoleSet {
+    let name: String
+    var frames: [String: NSImage] = [:]
+    var laughSnd: NSSound?
+    var greetSnd: NSSound?
+
+    init(name: String) {
+        self.name = name
+    }
+
+    func frame(_ key: String) -> NSImage? {
+        return frames[key] ?? frames["idle.png"]
+    }
 }
 
 struct FileIdentity: Equatable {
@@ -81,7 +95,21 @@ final class PetView: NSView {
         "摸头随机比耶，戳肚狂笑，甩飞会哭哦～",
         "我警告你，再摸鱼我就要斜眼盯你了！",
         "肚子好饿…有没有不要的 PPT 或废截图？",
-        "练习时长两年半，就等你喂个垃圾文件～"
+        "开启「逗宠模式」我就能满屏幕追着你跑～"
+    ]
+
+    private static let naishuIdleLines = [
+        "吱吱～本鼠今天也很乖哦！",
+        "有没有奶酪味的小文件给我啃一口？",
+        "大耳朵都竖起来了！在听你摸鱼呢～",
+        "丢个虚拟小零食给我吃嘛，吱～"
+    ]
+
+    private static let redNaiwaIdleLines = [
+        "哼！别惹本红蛙！有什么垃圾赶紧端上来！",
+        "看着桌面这么乱本红蛙就火大！快喂我！",
+        "再不动鼠标，本红蛙可要自己找文件啃了！",
+        "暴躁归暴躁，干饭和删文件我是专业的！"
     ]
 
     private var imgIdle: NSImage!
@@ -106,9 +134,19 @@ final class PetView: NSView {
     private var imgClaps: [NSImage] = []
     private var imgThinks: [NSImage] = []
     private var imgDances: [NSImage] = []
-    private var imgRaccoons: [NSImage] = []
-    private var imgJntms: [NSImage] = []
+    private var imgNaishuIdle: NSImage!
+    private var imgNaishuBlink: NSImage!
+    private var imgNaishuFront: NSImage!
+    private var imgNaishuLook: NSImage!
+    private var imgNaishuSad: NSImage!
+    private var imgNaishuRest: NSImage!
+    private var imgNaishuPoint: NSImage!
+    private var imgNaishuRuns: [NSImage] = []
+    private var imgNaishuWaves: [NSImage] = []
+    private var imgNaishuJumps: [NSImage] = []
     private var idleBitmapRep: NSBitmapImageRep?
+    private var redImageCache: [ObjectIdentifier: NSImage] = [:]
+    private var customRoles: [String: CustomRoleSet] = [:]
 
     private var sdBaji: NSSound?
     private var sdGulp: NSSound?
@@ -117,6 +155,8 @@ final class PetView: NSView {
     private var sdStep: NSSound?
     private var sdSlurp: NSSound?
     private var sdBurp: NSSound?
+    private var sdNaishuVoice: NSSound?
+    private var sdNaishuLaugh: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -192,9 +232,42 @@ final class PetView: NSView {
     private let autoStrollKey = "autoStroll"
     private let runAwayKey = "runAwayAfterEat"
     private let bubblesKey = "bubblesEnabled"
-    private let autoHideFsKey = "autoHideFullscreen"
+    private var autoHideFsKey = "autoHideFullscreen"
     private let soundMutedKey = "soundMuted"
     private static let alwaysOnTopKey = "alwaysOnTop"
+    private let activeRoleKey = "activeRole"
+    private let chaseMouseKey = "chaseMouseMode"
+    private let waterReminderKey = "waterReminderEnabled"
+    private let statsDateKey = "statsDate"
+    private let todayDeletedKey = "todayDeletedCount"
+    private let totalDeletedKey = "totalDeletedCount"
+    private let totalFreedBytesKey = "totalFreedBytes"
+
+    private var isChasingMouse: Bool = false
+    private var pomodoroEndUptime: TimeInterval = -1.0
+    private var nextWaterReminderUptime: TimeInterval = -1.0
+    private var statsDate: String = ""
+    private var todayDeletedCount: Int = 0
+    private var totalDeletedCount: Int = 0
+    private var totalFreedBytes: Int64 = 0
+
+    private var activeRole: String {
+        get { UserDefaults.standard.string(forKey: activeRoleKey) ?? "naiwa" }
+        set { UserDefaults.standard.set(newValue, forKey: activeRoleKey) }
+    }
+
+    private var chaseMouseMode: Bool {
+        get { UserDefaults.standard.bool(forKey: chaseMouseKey) }
+        set { UserDefaults.standard.set(newValue, forKey: chaseMouseKey) }
+    }
+
+    private var waterReminderEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: waterReminderKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: waterReminderKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: waterReminderKey) }
+    }
 
     private var autoThrowAfterEat: Bool {
         get { UserDefaults.standard.bool(forKey: autoThrowKey) }
@@ -299,8 +372,17 @@ final class PetView: NSView {
         imgClaps = (1...4).map { loadOptionalImage("clap\($0)", ext: "png", fallback: imgLookFront) }
         imgThinks = (1...4).map { loadOptionalImage("think\($0)", ext: "png", fallback: imgLookFront) }
         imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
-        imgRaccoons = (1...4).map { i in loadOptionalImage("raccoon\(i)", ext: "png", fallback: imgDances[i % 6]) }
-        imgJntms = (1...4).map { i in loadOptionalImage("jntm\(i)", ext: "png", fallback: imgDances[i % 6]) }
+
+        imgNaishuIdle = loadOptionalImage("naishu_idle", ext: "png", fallback: imgIdle)
+        imgNaishuBlink = loadOptionalImage("naishu_blink", ext: "png", fallback: imgNaishuIdle)
+        imgNaishuFront = loadOptionalImage("naishu_front", ext: "png", fallback: imgNaishuIdle)
+        imgNaishuLook = loadOptionalImage("naishu_look", ext: "png", fallback: imgNaishuFront)
+        imgNaishuSad = loadOptionalImage("naishu_sad", ext: "png", fallback: imgNaishuIdle)
+        imgNaishuRest = loadOptionalImage("naishu_rest", ext: "png", fallback: imgNaishuIdle)
+        imgNaishuPoint = loadOptionalImage("naishu_point", ext: "png", fallback: imgNaishuFront)
+        imgNaishuRuns = (1...6).map { loadOptionalImage("naishu_run\($0)", ext: "png", fallback: imgNaishuIdle) }
+        imgNaishuWaves = (1...4).map { loadOptionalImage("naishu_wave\($0)", ext: "png", fallback: imgNaishuFront) }
+        imgNaishuJumps = (1...4).map { loadOptionalImage("naishu_jump\($0)", ext: "png", fallback: imgNaishuFront) }
 
         if let tiff = imgIdle.tiffRepresentation {
             idleBitmapRep = NSBitmapImageRep(data: tiff)
@@ -313,6 +395,15 @@ final class PetView: NSView {
         sdStep = loadSound("step", ext: "wav")
         sdSlurp = loadSound("slurp", ext: "wav")
         sdBurp = loadSound("burp", ext: "wav")
+        sdNaishuVoice = loadSound("naishu_voice", ext: "wav")
+        sdNaishuLaugh = loadSound("naishu_laugh", ext: "wav")
+
+        loadPersistedStats()
+        ensureCharactersDirReadme()
+        refreshCustomRoles()
+        if waterReminderEnabled {
+            nextWaterReminderUptime = ProcessInfo.processInfo.systemUptime + 45.0 * 60.0
+        }
 
         if let p = initialPath, Self.existsPath(p) {
             targetPath = p
@@ -594,7 +685,7 @@ open -a "$APP_PATH" "$@"
         } else if let warn = startupWarning {
             showTemporaryBubble(warn, durationMs: 2600, force: true)
         } else {
-            showTemporaryBubble("本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键还可看我跳舞！", durationMs: 4200, force: true)
+            showTemporaryBubble(getRoleStartupGreeting(), durationMs: 4200, force: true)
         }
     }
 
@@ -699,7 +790,7 @@ open -a "$APP_PATH" "$@"
         }
         if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
             bubbleClearTick = -1
-            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
+            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
                 bubbleText = ""
                 needsDisplay = true
             }
@@ -712,6 +803,7 @@ open -a "$APP_PATH" "$@"
 
         if tickN % 20 == 0 {
             checkFullscreenAutoHide()
+            checkHealthReminders()
         }
 
         if !(window?.isVisible ?? false) {
@@ -745,6 +837,22 @@ open -a "$APP_PATH" "$@"
             }
 
             updateHeadAndEyes(redraw: &redraw)
+
+            if chaseMouseMode && !dragging {
+                if stepChaseMouse() {
+                    isChasingMouse = true
+                    redraw = true
+                } else {
+                    if isChasingMouse {
+                        isChasingMouse = false
+                        lookMode = 1
+                        stareEndTick = tickN + 50
+                    }
+                    if tickN % 2 == 0 { redraw = true }
+                }
+                break
+            }
+            isChasingMouse = false
 
             if autoStroll && !dragging && bubbleText.isEmpty && lookMode != 3 && strollStepsLeft <= 0 && tickN >= nextStrollTick {
                 strollStepsLeft = Int.random(in: 36...72)
@@ -781,21 +889,34 @@ open -a "$APP_PATH" "$@"
                         stareEndTick = tickN + 72
                         redraw = true
                     } else if bubblesEnabled {
-                        showTemporaryBubble(Self.idleLines[Int.random(in: 0..<Self.idleLines.count)], durationMs: 2600)
+                        showTemporaryBubble(getRandomIdleLine(), durationMs: 2600)
                     }
                 }
                 if tickN % 2 == 0 { redraw = true }
             }
 
-        case .rest, .wave, .clap, .dance, .raccoonDance, .jntmDance, .think, .peace:
+        case .rest, .wave, .clap, .dance, .think, .peace:
             if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
             if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
             if st == .dance && elapsedMs() > 4200 { returnToIdleWithStare(); return }
-            if st == .raccoonDance && elapsedMs() > 5200 { returnToIdleWithStare(); return }
-            if st == .jntmDance && elapsedMs() > 5200 { returnToIdleWithStare(); return }
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
             if st == .rest || tickN % 2 == 0 { redraw = true }
+
+        case .snack:
+            let el = elapsedMs()
+            if el >= 520 && el - 25.0 < 520 {
+                playRoleGreet()
+                springPos = 0.08
+                springVel = -0.34
+            }
+            if el >= 1350 {
+                returnToIdleWithStare()
+                let msg = activeRole == "naishu" ? "吱吱！芝士就是力量～真香！" : (activeRole == "red_naiwa" ? "哼！小饼干勉强及格，下次来个大文件！" : "啊呜！真香～不用删文件也能干饭！")
+                showTemporaryBubble(msg, durationMs: 2200)
+                return
+            }
+            redraw = true
 
         case .cry:
             if elapsedMs() > 2300 {
@@ -1138,7 +1259,7 @@ open -a "$APP_PATH" "$@"
         if dist <= speed {
             win.setFrameOrigin(summonTargetOrigin)
             setState(.summonGreet)
-            playSound(sdLaugh)
+            playRoleLaugh()
             needsDisplay = true
             return
         }
@@ -1276,8 +1397,8 @@ open -a "$APP_PATH" "$@"
     }
 
     private func activeIdleSprite() -> (image: NSImage, flipX: Bool) {
-        if strollStepsLeft > 0 && !isCursorOverFrog() {
-            return (imgWalks[(tickN / 4) % 8], strollDir > 0)
+        if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
+            return (imgWalks[(tickN / 4) % 8], isChasingMouse ? facingRight : (strollDir > 0))
         }
         if isBlinking {
             return (imgBlink, lookMode == 0 && facingRight)
@@ -1295,29 +1416,26 @@ open -a "$APP_PATH" "$@"
             : currentIdleGeometry().dst
         guard frogRect.contains(p) else { return false }
 
-        let targetImg: NSImage
-        let isFlippedX: Bool
+        var targetImg: NSImage
+        var isFlippedX = false
         switch st {
         case .idle:
             let active = activeIdleSprite()
             targetImg = (active.image === imgIdleNoPupil) ? imgIdle : active.image
             isFlippedX = active.flipX
-        case .rest: targetImg = imgRest; isFlippedX = false
-        case .peek: targetImg = imgPeek; isFlippedX = false
-        case .sad, .cry: targetImg = imgSad; isFlippedX = false
-        case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]; isFlippedX = false
-        case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]; isFlippedX = false
-        case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]; isFlippedX = false
-        case .raccoonDance:
-            let seq = [0, 1, 2, 1, 0, 1, 2, 3]
-            targetImg = imgRaccoons[seq[(tickN / 7) % seq.count]]; isFlippedX = false
-        case .jntmDance:
-            let seq = [0, 1, 0, 1, 2, 2, 3, 3]
-            targetImg = imgJntms[seq[(tickN / 6) % seq.count]]; isFlippedX = false
-        case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]; isFlippedX = false
-        case .peace: targetImg = imgPeace; isFlippedX = false
+        case .rest: targetImg = imgRest
+        case .peek: targetImg = imgPeek
+        case .sad, .cry: targetImg = imgSad
+        case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]
+        case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]
+        case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]
+        case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]
+        case .peace: targetImg = imgPeace
+        case .snack: targetImg = (elapsedMs() < 520) ? imgMouth : imgChew
         default: return true
         }
+        var dummyEyes = false
+        targetImg = mapImageForActiveRole(targetImg, drawEyes: &dummyEyes)
 
         guard let rep = bitmapRep(for: targetImg), rep.pixelsWide > 0, rep.pixelsHigh > 0 else {
             return true
@@ -1335,7 +1453,7 @@ open -a "$APP_PATH" "$@"
 
     private func canAcceptDropNow() -> Bool {
         return st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -1419,7 +1537,7 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
+            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
                 setState(.idle)
             }
         }
@@ -1501,7 +1619,7 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
+        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
             setState(.idle)
             clearBubbleImmediate()
             springPos = 0.07
@@ -1615,25 +1733,10 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
-    private func startRaccoonDance() {
+    private func startThrowSnack() {
         strollStepsLeft = 0
-        setState(.raccoonDance)
-        let msgs = [
-            "我真的特别爱你～♪ 小浣熊摇起来！",
-            "小浣熊上线！摇起来根本停不下来～♥"
-        ]
-        showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 4400)
-        needsDisplay = true
-    }
-
-    private func startJntmDance() {
-        strollStepsLeft = 0
-        setState(.jntmDance)
-        let msgs = [
-            "练习时长两年半！鸡你太美～♪",
-            "全民制作人们大家好～看本蛙铁山靠！"
-        ]
-        showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 4400)
+        setState(.snack)
+        clearBubbleImmediate()
         needsDisplay = true
     }
 
@@ -1669,18 +1772,42 @@ open -a "$APP_PATH" "$@"
         menu.addItem(visItem)
 
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry)
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack)
         let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
         menu.addItem(feedItem)
 
+        let snackItem = NSMenuItem(title: "扔个虚拟小零食（不删文件）", action: #selector(menuThrowSnack), keyEquivalent: "")
+        snackItem.target = self
+        snackItem.isEnabled = canInteract
+        menu.addItem(snackItem)
+
+        let roleSub = NSMenu(title: "切换家族角色")
+        roleSub.autoenablesItems = false
+        refreshCustomRoles()
+        addRoleMenuItem(roleSub, label: "奶蛙（经典原版）", roleKey: "naiwa")
+        addRoleMenuItem(roleSub, label: "奶鼠（萌鼠原声版）", roleKey: "naishu")
+        addRoleMenuItem(roleSub, label: "暴躁红奶蛙（彩蛋）", roleKey: "red_naiwa")
+        for cname in customRoles.keys.sorted() {
+            addRoleMenuItem(roleSub, label: "自定义：\(cname)", roleKey: "custom:\(cname)")
+        }
+        roleSub.addItem(.separator())
+        let openRoleItem = NSMenuItem(title: "打开自定义角色文件夹（可放奶豆/奶粉）…", action: #selector(menuOpenCustomCharactersFolder), keyEquivalent: "")
+        openRoleItem.target = self
+        roleSub.addItem(openRoleItem)
+        let roleRoot = NSMenuItem(title: "切换家族角色", action: nil, keyEquivalent: "")
+        roleRoot.submenu = roleSub
+        menu.addItem(roleRoot)
+
+        let statsItem = NSMenuItem(title: formatStatsLabel(), action: nil, keyEquivalent: "")
+        statsItem.isEnabled = false
+        menu.addItem(statsItem)
+
         let actSub = NSMenu(title: "动作表演")
         actSub.autoenablesItems = false
         for (title, sel) in [
             ("招牌魔性舞蹈", #selector(menuDanceNow)),
-            ("小浣熊摇（我真的特别爱你）", #selector(menuRaccoonDanceNow)),
-            ("鸡你太美（铁山靠）", #selector(menuJntmDanceNow)),
             ("挥手打招呼", #selector(menuWaveNow)),
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
@@ -1715,6 +1842,34 @@ open -a "$APP_PATH" "$@"
         strollItem.target = self
         strollItem.state = autoStroll ? .on : .off
         menu.addItem(strollItem)
+
+        let chaseItem = NSMenuItem(title: "逗宠模式（追着鼠标跑）", action: #selector(menuToggleChaseMouse), keyEquivalent: "")
+        chaseItem.target = self
+        chaseItem.state = chaseMouseMode ? .on : .off
+        menu.addItem(chaseItem)
+
+        let healthSub = NSMenu(title: "健康小助手")
+        healthSub.autoenablesItems = false
+        let pomoLabel: String
+        if pomodoroEndUptime > 0 {
+            let mins = max(1, Int(ceil((pomodoroEndUptime - ProcessInfo.processInfo.systemUptime) / 60.0)))
+            pomoLabel = "取消番茄钟（剩约 \(mins) 分钟）"
+        } else {
+            pomoLabel = "开启 25 分钟番茄钟"
+        }
+        let pomoItem = NSMenuItem(title: pomoLabel, action: #selector(menuTogglePomodoro), keyEquivalent: "")
+        pomoItem.target = self
+        pomoItem.state = (pomodoroEndUptime > 0) ? .on : .off
+        healthSub.addItem(pomoItem)
+
+        let waterItem = NSMenuItem(title: "每 45 分钟久坐/喝水提醒", action: #selector(menuToggleWaterReminder), keyEquivalent: "")
+        waterItem.target = self
+        waterItem.state = waterReminderEnabled ? .on : .off
+        healthSub.addItem(waterItem)
+
+        let healthRoot = NSMenuItem(title: "健康小助手", action: nil, keyEquivalent: "")
+        healthRoot.submenu = healthSub
+        menu.addItem(healthRoot)
 
         let bubbleItem = NSMenuItem(title: "气泡台词", action: #selector(menuToggleBubbles), keyEquivalent: "")
         bubbleItem.target = self
@@ -1812,8 +1967,49 @@ open -a "$APP_PATH" "$@"
     }
 
     @objc private func menuDanceNow() { showFromStatusBar(); startDance() }
-    @objc private func menuRaccoonDanceNow() { showFromStatusBar(); startRaccoonDance() }
-    @objc private func menuJntmDanceNow() { showFromStatusBar(); startJntmDance() }
+    @objc private func menuThrowSnack() { showFromStatusBar(); startThrowSnack() }
+    @objc private func menuOpenCustomCharactersFolder() { openCustomCharactersFolder() }
+    @objc private func menuSelectRole(_ sender: NSMenuItem) {
+        guard let roleKey = sender.representedObject as? String else { return }
+        activeRole = roleKey
+        playRoleGreet()
+        showFromStatusBar()
+        setState(.wave)
+        let firstLine = getRoleStartupGreeting().components(separatedBy: "\n").first ?? "角色切换完成！"
+        showTemporaryBubble("切换完成！\(firstLine)", durationMs: 2400, force: true)
+        needsDisplay = true
+    }
+
+    @objc private func menuToggleChaseMouse() {
+        chaseMouseMode.toggle()
+        if !chaseMouseMode { isChasingMouse = false }
+        if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble(chaseMouseMode ? "抓到了！我要满屏幕追你的鼠标啦～" : "追累了～切回佛系散步模式！", durationMs: 2200)
+        }
+    }
+
+    @objc private func menuTogglePomodoro() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if pomodoroEndUptime > 0 {
+            pomodoroEndUptime = -1.0
+            if st == .idle && (window?.isVisible ?? false) {
+                showTemporaryBubble("已取消番茄钟～", durationMs: 1800)
+            }
+        } else {
+            pomodoroEndUptime = now + 25.0 * 60.0
+            showFromStatusBar()
+            showTemporaryBubble("🍅 25 分钟番茄钟启动！专注干活，到点本蛙喊你～", durationMs: 2600, force: true)
+        }
+    }
+
+    @objc private func menuToggleWaterReminder() {
+        waterReminderEnabled.toggle()
+        nextWaterReminderUptime = waterReminderEnabled ? (ProcessInfo.processInfo.systemUptime + 45.0 * 60.0) : -1.0
+        if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble(waterReminderEnabled ? "💧 已开启！每 45 分钟本蛙督促你喝口水～" : "已关闭喝水提醒", durationMs: 2200)
+        }
+    }
+
     @objc private func menuWaveNow() { showFromStatusBar(); startWave(quiet: false) }
     @objc private func menuClapNow() { showFromStatusBar(); startClap(quiet: false) }
     @objc private func menuThinkNow() { showFromStatusBar(); startThink(quiet: false) }
@@ -1946,7 +2142,7 @@ open -a "$APP_PATH" "$@"
     @objc private func menuThrowNow() {
         guard st != .throwOut && st != .deleting else { return }
         showFromStatusBar()
-        playSound(sdLaugh)
+        playRoleLaugh()
         goThrow()
     }
 
@@ -2080,6 +2276,7 @@ open -a "$APP_PATH" "$@"
             }
 
             let url = URL(fileURLWithPath: pathCopy)
+            let estBytes = Self.estimateTargetBytes(pathCopy)
             NSWorkspace.shared.recycle([url]) { [weak self] _, error in
                 DispatchQueue.main.async {
                     guard let self = self, self.st == .deleting else { return }
@@ -2096,6 +2293,7 @@ open -a "$APP_PATH" "$@"
                         self.needsDisplay = true
                         return
                     }
+                    self.recordFeedStats(estBytes)
                     self.setState(.chew)
                     self.chewN = 0
                     self.bubbleText = "吧唧…吧唧…有点塞牙但真香…"
@@ -2126,7 +2324,7 @@ open -a "$APP_PATH" "$@"
         if !shortOnly {
             bubbleText = fromEating ? "嗝～爽歪歪！已安全送进回收站！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！笑死本蛙了！"
         }
-        playSound(sdLaugh)
+        playRoleLaugh()
         needsDisplay = true
     }
 
@@ -2168,7 +2366,11 @@ open -a "$APP_PATH" "$@"
 
         drawConfirmOrBubble()
         drawFrog()
-        drawCard()
+        if st == .snack {
+            drawSnackArc()
+        } else {
+            drawCard()
+        }
     }
 
     private func laughImageForElapsed(_ el: Double) -> NSImage {
@@ -2203,9 +2405,9 @@ open -a "$APP_PATH" "$@"
         } else {
             switch st {
             case .idle:
-                if strollStepsLeft > 0 && !isCursorOverFrog() {
+                if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
                     img = imgWalks[(tickN / 4) % 8]
-                    flipX = (strollDir > 0)
+                    flipX = isChasingMouse ? facingRight : (strollDir > 0)
                 } else {
                     if isBlinking {
                         img = imgBlink
@@ -2242,20 +2444,18 @@ open -a "$APP_PATH" "$@"
                 img = imgDances[(tickN / 4) % imgDances.count]
                 let phase = sin(CGFloat(elapsedMs()) * 0.018)
                 offsetY = -abs(phase) * 5.0 * sizeScale
-            case .raccoonDance:
-                let seq = [0, 1, 2, 1, 0, 1, 2, 3]
-                img = imgRaccoons[seq[(tickN / 7) % seq.count]]
+            case .snack:
                 let el = elapsedMs()
-                let phase = sin(CGFloat(el) * 0.019)
-                offsetY = -abs(phase) * 7.0 * sizeScale
-                deg = sin(CGFloat(el) * 0.010) * 5.5
-            case .jntmDance:
-                let seq = [0, 1, 0, 1, 2, 2, 3, 3]
-                img = imgJntms[seq[(tickN / 6) % seq.count]]
-                let el = elapsedMs()
-                let phase = sin(CGFloat(el) * 0.021)
-                offsetY = -abs(phase) * 8.0 * sizeScale
-                deg = sin(CGFloat(el) * 0.015) * 4.0
+                if el < 520 {
+                    img = imgMouth
+                    scaleX = 1.02
+                    scaleY = 0.99
+                } else {
+                    img = ((Int((el - 520.0) / 140.0) % 2) == 0) ? imgChew : imgBlink
+                    let phase = sin(CGFloat(el) * 0.024)
+                    scaleX = 1.0 + 0.035 * phase + springPos
+                    scaleY = 1.0 - 0.032 * phase - springPos * 0.85
+                }
             case .think:
                 img = imgThinks[(tickN / 9) % imgThinks.count]
             case .peace:
@@ -2281,8 +2481,10 @@ open -a "$APP_PATH" "$@"
             case .sad:
                 img = imgSad
             case .peek:
+                var dummyEyes = false
+                let peekImg = redNaiwaImage(for: mapImageForActiveRole(imgPeek, drawEyes: &dummyEyes))
                 let dst = NSRect(x: winWidth - size, y: frogBottom - size, width: size, height: size)
-                imgPeek.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
+                peekImg.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
                 return
             case .confirm:
                 img = imgPoint
@@ -2318,6 +2520,9 @@ open -a "$APP_PATH" "$@"
                 deg = CGFloat((rotIdx * 13) % 360)
             }
         }
+
+        img = mapImageForActiveRole(img, drawEyes: &drawEyes)
+        img = redNaiwaImage(for: img)
 
         if st == .throwOut {
             let cx = winWidth / 2.0
@@ -2385,11 +2590,362 @@ open -a "$APP_PATH" "$@"
 
         if st == .rest {
             drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
-        } else if st == .raccoonDance {
-            drawDanceAccents(cx: anchorX, topY: anchorY - drawH, basketballMode: false)
-        } else if st == .jntmDance {
-            drawDanceAccents(cx: anchorX, topY: anchorY - drawH, basketballMode: true)
         }
+    }
+
+    private func drawSnackArc() {
+        let el = elapsedMs()
+        if el >= 520 { return }
+        let t = CGFloat(el / 520.0)
+        let s = sizeScale
+        let x0 = winWidth * 0.14
+        let y0 = frogTop - 20.0 * s
+        let x1 = winWidth / 2.0 + 0.06 * frogSize
+        let y1 = frogTop + 0.22 * frogSize
+        let sx = x0 + (x1 - x0) * t
+        let sy = y0 + (y1 - y0) * t - sin(t * .pi) * 52.0 * s
+        let sz = (34.0 - 12.0 * t) * s
+
+        NSGraphicsContext.saveGraphicsState()
+        let xform = NSAffineTransform()
+        xform.translateX(by: sx, yBy: sy)
+        xform.rotate(byDegrees: t * 280.0)
+        xform.concat()
+
+        if activeRole == "naishu" {
+            let tri = NSBezierPath()
+            tri.move(to: NSPoint(x: -sz * 0.5, y: sz * 0.35))
+            tri.line(to: NSPoint(x: sz * 0.5, y: sz * 0.25))
+            tri.line(to: NSPoint(x: -sz * 0.1, y: -sz * 0.45))
+            tri.close()
+            NSColor(srgbRed: 1.0, green: 212.0 / 255.0, blue: 68.0 / 255.0, alpha: 1.0).setFill()
+            tri.fill()
+            NSColor(srgbRed: 196.0 / 255.0, green: 132.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0).setStroke()
+            tri.lineWidth = 2.0 * max(0.85, s)
+            tri.stroke()
+            NSColor(srgbRed: 230.0 / 255.0, green: 165.0 / 255.0, blue: 35.0 / 255.0, alpha: 1.0).setFill()
+            NSBezierPath(ovalIn: NSRect(x: -sz * 0.18, y: -sz * 0.08, width: sz * 0.16, height: sz * 0.16)).fill()
+            NSBezierPath(ovalIn: NSRect(x: sz * 0.08, y: sz * 0.06, width: sz * 0.12, height: sz * 0.12)).fill()
+        } else {
+            let br = NSRect(x: -sz * 0.45, y: -sz * 0.45, width: sz * 0.9, height: sz * 0.9)
+            let bp = NSBezierPath(ovalIn: br)
+            NSColor(srgbRed: 236.0 / 255.0, green: 178.0 / 255.0, blue: 92.0 / 255.0, alpha: 1.0).setFill()
+            bp.fill()
+            NSColor(srgbRed: 156.0 / 255.0, green: 98.0 / 255.0, blue: 36.0 / 255.0, alpha: 1.0).setStroke()
+            bp.lineWidth = 2.0 * max(0.85, s)
+            bp.stroke()
+            NSColor(srgbRed: 110.0 / 255.0, green: 62.0 / 255.0, blue: 24.0 / 255.0, alpha: 1.0).setFill()
+            NSBezierPath(ovalIn: NSRect(x: -sz * 0.20, y: -sz * 0.15, width: sz * 0.13, height: sz * 0.13)).fill()
+            NSBezierPath(ovalIn: NSRect(x: sz * 0.08, y: sz * 0.05, width: sz * 0.13, height: sz * 0.13)).fill()
+            NSBezierPath(ovalIn: NSRect(x: -sz * 0.04, y: sz * 0.16, width: sz * 0.11, height: sz * 0.11)).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func redNaiwaImage(for rawImg: NSImage) -> NSImage {
+        guard activeRole == "red_naiwa" else { return rawImg }
+        let key = ObjectIdentifier(rawImg)
+        if let cached = redImageCache[key] { return cached }
+        guard let cg = rawImg.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return rawImg }
+        let w = cg.width
+        let h = cg.height
+        guard w > 0, h > 0 else { return rawImg }
+        let bytesPerRow = w * 4
+        var buf = [UInt8](repeating: 0, count: h * bytesPerRow)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: &buf,
+                  width: w,
+                  height: h,
+                  bitsPerComponent: 8,
+                  bytesPerRow: bytesPerRow,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return rawImg
+        }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        for i in stride(from: 0, to: buf.count, by: 4) {
+            let a = buf[i + 3]
+            if a == 0 { continue }
+            let fa = Double(a)
+            let r = Double(buf[i]) / fa
+            let g = Double(buf[i + 1]) / fa
+            let b = Double(buf[i + 2]) / fa
+            let nr = min(1.0, max(0.0, 1.08 * r + 0.06 * g + 0.04 * b + 0.04))
+            let ng = min(1.0, max(0.0, -0.35 * r + 0.90 * g + 0.35 * b - 0.02))
+            let nb = min(1.0, max(0.0, -0.20 * r + 0.10 * g + 1.00 * b))
+            buf[i] = UInt8((nr * fa).rounded())
+            buf[i + 1] = UInt8((ng * fa).rounded())
+            buf[i + 2] = UInt8((nb * fa).rounded())
+        }
+        guard let outCg = ctx.makeImage() else { return rawImg }
+        let tinted = NSImage(cgImage: outCg, size: rawImg.size)
+        redImageCache[key] = tinted
+        return tinted
+    }
+
+    private func mapImageForActiveRole(_ rawImg: NSImage, drawEyes: inout Bool) -> NSImage {
+        if activeRole == "naiwa" || activeRole == "red_naiwa" { return rawImg }
+
+        if activeRole == "naishu" {
+            drawEyes = false
+            if dragging && moved { return imgNaishuJumps[(tickN / 4) % 4] }
+            switch st {
+            case .idle:
+                if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) { return imgNaishuRuns[(tickN / 3) % 6] }
+                if isBlinking { return imgNaishuBlink }
+                if lookMode == 1 || lookMode == 2 { return imgNaishuFront }
+                if lookMode == 3 { return imgNaishuLook }
+                return imgNaishuIdle
+            case .summonWalk, .runAway: return imgNaishuRuns[(tickN / 3) % 6]
+            case .summonGreet: return (elapsedMs() < 260) ? imgNaishuFront : imgNaishuJumps[(Int(elapsedMs() / 130.0)) % 4]
+            case .wave, .peace: return imgNaishuWaves[(tickN / 5) % 4]
+            case .clap, .dance, .laugh, .throwOut: return imgNaishuJumps[(tickN / 4) % 4]
+            case .think, .dialog, .confirm: return imgNaishuPoint
+            case .eat, .deleting, .chew, .burp, .snack: return imgNaishuJumps[(tickN / 5) % 4]
+            case .rest: return imgNaishuRest
+            case .sad, .cry, .dropFall: return imgNaishuSad
+            case .peek: return imgNaishuLook
+            }
+        }
+
+        if activeRole.hasPrefix("custom:") {
+            let cname = String(activeRole.dropFirst("custom:".count))
+            if let crs = customRoles[cname] {
+                drawEyes = false
+                if dragging && moved, let f = crs.frame("hold.png") { return f }
+                switch st {
+                case .idle:
+                    if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
+                        return crs.frame("walk\(((tickN / 4) % 8) + 1).png") ?? rawImg
+                    }
+                    if isBlinking { return crs.frame("blink.png") ?? rawImg }
+                    if lookMode >= 1 { return crs.frame("look_front.png") ?? rawImg }
+                    return crs.frame("idle.png") ?? rawImg
+                case .summonWalk, .runAway: return crs.frame("run\(((tickN / 3) % 6) + 1).png") ?? rawImg
+                case .wave: return crs.frame("wave\(((tickN / 5) % 4) + 1).png") ?? rawImg
+                case .clap: return crs.frame("clap\(((tickN / 5) % 4) + 1).png") ?? rawImg
+                case .dance: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
+                case .laugh, .throwOut: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
+                case .rest: return crs.frame("rest.png") ?? rawImg
+                case .sad, .cry: return crs.frame("sad.png") ?? rawImg
+                case .confirm: return crs.frame("point.png") ?? rawImg
+                case .peace: return crs.frame("peace.png") ?? rawImg
+                default: return crs.frame("idle.png") ?? rawImg
+                }
+            }
+        }
+        return rawImg
+    }
+
+    private func playRoleLaugh() {
+        if activeRole == "naishu", let s = sdNaishuLaugh { playSound(s); return }
+        if activeRole.hasPrefix("custom:") {
+            let cname = String(activeRole.dropFirst("custom:".count))
+            if let s = customRoles[cname]?.laughSnd { playSound(s); return }
+        }
+        playSound(sdLaugh)
+    }
+
+    private func playRoleGreet() {
+        if activeRole == "naishu", let s = sdNaishuVoice { playSound(s); return }
+        if activeRole.hasPrefix("custom:") {
+            let cname = String(activeRole.dropFirst("custom:".count))
+            if let s = customRoles[cname]?.greetSnd { playSound(s); return }
+        }
+        playSound(sdBaji)
+    }
+
+    private func getRoleStartupGreeting() -> String {
+        if activeRole == "naishu" {
+            return "吱吱～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～"
+        }
+        if activeRole == "red_naiwa" {
+            return "暴躁红奶蛙报到！看哪个文件不顺眼，\n赶紧喂我一口吞掉它！"
+        }
+        return "本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键可切换奶娃家族角色！"
+    }
+
+    private func getRandomIdleLine() -> String {
+        if activeRole == "naishu" { return Self.naishuIdleLines[Int.random(in: 0..<Self.naishuIdleLines.count)] }
+        if activeRole == "red_naiwa" { return Self.redNaiwaIdleLines[Int.random(in: 0..<Self.redNaiwaIdleLines.count)] }
+        return Self.idleLines[Int.random(in: 0..<Self.idleLines.count)]
+    }
+
+    private func addRoleMenuItem(_ menu: NSMenu, label: String, roleKey: String) {
+        let item = NSMenuItem(title: label, action: #selector(menuSelectRole(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = roleKey
+        item.state = (activeRole == roleKey) ? .on : .off
+        menu.addItem(item)
+    }
+
+    private static func customCharactersDir() -> URL {
+        let appSup = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        return appSup.appendingPathComponent("NaiwaFileDeleter/characters")
+    }
+
+    private func ensureCharactersDirReadme() {
+        let dir = Self.customCharactersDir()
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let readme = dir.appendingPathComponent("README.txt")
+        if !fm.fileExists(atPath: readme.path) {
+            let txt = "在此文件夹下新建子文件夹（例如：奶豆 或 奶粉），放入透明 PNG 即可在菜单「切换家族角色」中使用！\n"
+                + "必需文件：idle.png\n"
+                + "可选文件：blink.png, look_front.png, walk1.png..walk8.png, run1.png..run6.png, wave1.png..wave4.png, laugh1.png..laugh6.png, sad.png, rest.png, point.png, peace.png\n"
+            try? txt.write(to: readme, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func refreshCustomRoles() {
+        let dir = Self.customCharactersDir()
+        let fm = FileManager.default
+        guard let subs = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { return }
+        for sub in subs {
+            let isDir = (try? sub.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            guard isDir else { continue }
+            let name = sub.lastPathComponent
+            if name.isEmpty || customRoles[name] != nil { continue }
+            let idleURL = sub.appendingPathComponent("idle.png")
+            guard fm.fileExists(atPath: idleURL.path) else { continue }
+            let crs = CustomRoleSet(name: name)
+            if let files = try? fm.contentsOfDirectory(at: sub, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                for f in files where f.pathExtension.lowercased() == "png" {
+                    if let img = NSImage(contentsOf: f) {
+                        crs.frames[f.lastPathComponent] = img
+                    }
+                }
+            }
+            if crs.frames["idle.png"] != nil {
+                customRoles[name] = crs
+            }
+        }
+    }
+
+    private func openCustomCharactersFolder() {
+        ensureCharactersDirReadme()
+        NSWorkspace.shared.open(Self.customCharactersDir())
+    }
+
+    private func stepChaseMouse() -> Bool {
+        guard let win = window else { return false }
+        let mouseScreen = NSEvent.mouseLocation
+        let winFrame = win.frame
+        let bodyCx = winFrame.origin.x + winWidth / 2.0
+        let bodyCy = winFrame.origin.y + (winHeight - frogTop - frogSize * 0.48)
+        let dx = mouseScreen.x - bodyCx
+        let dy = mouseScreen.y - bodyCy
+        let dist = hypot(dx, dy)
+        if dist < frogSize * 0.60 { return false }
+        let speed = 9.5 * sizeScale
+        facingRight = (dx >= 0)
+        let nx = winFrame.origin.x + dx / dist * speed
+        let ny = winFrame.origin.y + dy / dist * speed
+        win.setFrameOrigin(clampedWindowOrigin(NSPoint(x: nx, y: ny)))
+        return true
+    }
+
+    private func checkHealthReminders() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if pomodoroEndUptime > 0 && now >= pomodoroEndUptime {
+            pomodoroEndUptime = -1.0
+            showFromStatusBar()
+            setState(.wave)
+            playRoleGreet()
+            showTemporaryBubble("⏰ 25 分钟番茄钟到啦！快起来伸个懒腰，别卷坏了～", durationMs: 4500, force: true)
+            needsDisplay = true
+            return
+        }
+        if waterReminderEnabled && nextWaterReminderUptime > 0 && now >= nextWaterReminderUptime {
+            nextWaterReminderUptime = now + 45.0 * 60.0
+            showFromStatusBar()
+            setState(.wave)
+            playRoleGreet()
+            showTemporaryBubble("💧 久坐提醒：已经工作 45 分钟啦！喝口水歇一会儿～", durationMs: 4500, force: true)
+            needsDisplay = true
+        }
+    }
+
+    private static func todayString() -> String {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd"
+        return df.string(from: Date())
+    }
+
+    private func loadPersistedStats() {
+        let d = UserDefaults.standard
+        let today = Self.todayString()
+        statsDate = d.string(forKey: statsDateKey) ?? today
+        if statsDate == today {
+            todayDeletedCount = d.integer(forKey: todayDeletedKey)
+        } else {
+            statsDate = today
+            todayDeletedCount = 0
+        }
+        totalDeletedCount = d.integer(forKey: totalDeletedKey)
+        totalFreedBytes = Int64(d.integer(forKey: totalFreedBytesKey))
+        if let n = d.object(forKey: totalFreedBytesKey) as? NSNumber {
+            totalFreedBytes = n.int64Value
+        }
+    }
+
+    private static func estimateTargetBytes(_ path: String) -> Int64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: path, isDirectory: &isDir) else { return 0 }
+        if !isDir.boolValue {
+            if let attrs = try? fm.attributesOfItem(atPath: path), let sz = attrs[.size] as? NSNumber {
+                return sz.int64Value
+            }
+            return 0
+        }
+        var sum: Int64 = 0
+        var count = 0
+        if let e = fm.enumerator(at: URL(fileURLWithPath: path), includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) {
+            for case let u as URL in e {
+                let rv = try? u.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+                if rv?.isRegularFile == true, let sz = rv?.fileSize {
+                    sum += Int64(sz)
+                }
+                count += 1
+                if count >= 300 { break }
+            }
+        }
+        return sum
+    }
+
+    private func recordFeedStats(_ bytes: Int64) {
+        let today = Self.todayString()
+        if statsDate != today {
+            statsDate = today
+            todayDeletedCount = 0
+        }
+        todayDeletedCount += 1
+        totalDeletedCount += 1
+        if bytes > 0 { totalFreedBytes += bytes }
+        let d = UserDefaults.standard
+        d.set(statsDate, forKey: statsDateKey)
+        d.set(todayDeletedCount, forKey: todayDeletedKey)
+        d.set(totalDeletedCount, forKey: totalDeletedKey)
+        d.set(NSNumber(value: totalFreedBytes), forKey: totalFreedBytesKey)
+    }
+
+    private func formatStatsLabel() -> String {
+        let sizeStr: String
+        if totalFreedBytes >= 1024 * 1024 * 1024 {
+            sizeStr = String(format: "%.2f GB", Double(totalFreedBytes) / (1024.0 * 1024.0 * 1024.0))
+        } else if totalFreedBytes >= 1024 * 1024 {
+            sizeStr = String(format: "%.1f MB", Double(totalFreedBytes) / (1024.0 * 1024.0))
+        } else if totalFreedBytes >= 1024 {
+            sizeStr = String(format: "%.1f KB", Double(totalFreedBytes) / 1024.0)
+        } else {
+            sizeStr = "\(totalFreedBytes) B"
+        }
+        return "干饭战绩：今日 \(todayDeletedCount) 个 · 累计 \(totalDeletedCount) 个（省 \(sizeStr)）"
     }
 
     private func drawSleepZzz(sx: CGFloat, sy: CGFloat) {
@@ -2414,31 +2970,6 @@ open -a "$APP_PATH" "$@"
                 .strokeWidth: -4.5
             ]
             (chars[i] as NSString).draw(at: NSPoint(x: px, y: py), withAttributes: attrs)
-        }
-    }
-
-    private func drawDanceAccents(cx: CGFloat, topY: CGFloat, basketballMode: Bool) {
-        let s = max(0.85, sizeScale)
-        for i in 0..<3 {
-            let rawP = CGFloat(tickN) * 0.032 + CGFloat(i) * 0.333
-            let p = rawP - floor(rawP)
-            let side: CGFloat = (i == 1) ? 0.0 : ((i == 0) ? -1.0 : 1.0)
-            let px = cx + side * 58.0 * sizeScale + sin(p * 6.283 + CGFloat(i) * 2.0) * 10.0 * s
-            let py = topY + 24.0 * s - p * 42.0 * s
-            let alpha = sin(p * .pi) * 0.96
-            if alpha < 0.06 { continue }
-            let sym = basketballMode ? (i == 1 ? "🏀" : "♪") : (i % 2 == 0 ? "♪" : "♥")
-            let fgColor = (!basketballMode && i % 2 == 1)
-                ? NSColor(srgbRed: 242.0 / 255.0, green: 92.0 / 255.0, blue: 128.0 / 255.0, alpha: alpha)
-                : NSColor(srgbRed: 240.0 / 255.0, green: 158.0 / 255.0, blue: 42.0 / 255.0, alpha: alpha)
-            let font = NSFont.boldSystemFont(ofSize: (16.0 + 4.0 * p) * s)
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: fgColor,
-                .strokeColor: NSColor.white.withAlphaComponent(alpha),
-                .strokeWidth: -3.5
-            ]
-            (sym as NSString).draw(at: NSPoint(x: px - 8.0 * s, y: py - 8.0 * s), withAttributes: attrs)
         }
     }
 
