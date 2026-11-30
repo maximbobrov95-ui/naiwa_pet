@@ -182,6 +182,7 @@ final class PetView: NSView {
     private var sdNaigouVoice: NSSound?
     private var sdNaidanVoice: NSSound?
     private var sdNaijiVoice: NSSound?
+    private var sdNaijiMusic: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -222,6 +223,7 @@ final class PetView: NSView {
     private var recentClickTimes: [TimeInterval] = []
     private var laughFromEating: Bool = false
     private var laughShortOnly: Bool = false
+    private var naijiMusicActive: Bool = false
 
     // 转头与盯人 / 随机情绪
     private var facingRight: Bool = false
@@ -443,6 +445,13 @@ final class PetView: NSView {
         sdNaigouVoice = loadSound("naigou_voice", ext: "wav")
         sdNaidanVoice = loadSound("naidan_voice", ext: "wav")
         sdNaijiVoice = loadSound("naiji_voice", ext: "wav")
+        let extNaijiMusic = Self.customCharactersDir().appendingPathComponent("naiji_music.wav")
+        if FileManager.default.fileExists(atPath: extNaijiMusic.path),
+           let extSnd = NSSound(contentsOf: extNaijiMusic, byReference: true) {
+            sdNaijiMusic = extSnd
+        } else {
+            sdNaijiMusic = loadSound("naiji_music", ext: "wav")
+        }
 
         loadPersistedStats()
         ensureCharactersDirReadme()
@@ -804,6 +813,10 @@ open -a "$APP_PATH" "$@"
         if newState != .idle {
             recentClickTimes.removeAll()
         }
+        if naijiMusicActive && newState != .dance {
+            naijiMusicActive = false
+            sdNaijiMusic?.stop()
+        }
         st = newState
         t0 = ProcessInfo.processInfo.systemUptime
     }
@@ -944,7 +957,7 @@ open -a "$APP_PATH" "$@"
         case .rest, .wave, .clap, .dance, .think, .peace:
             if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
             if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
-            if st == .dance && elapsedMs() > 4200 { returnToIdleWithStare(); return }
+            if st == .dance && elapsedMs() > (naijiMusicActive ? 4600.0 : 4200.0) { returnToIdleWithStare(); return }
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
             if st == .rest || tickN % 2 == 0 { redraw = true }
@@ -1810,7 +1823,11 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            goLaugh(fromEating: false, shortOnly: false)
+            if activeRole == "naiji" {
+                startNaijiMusic()
+            } else {
+                goLaugh(fromEating: false, shortOnly: false)
+            }
             return
         }
 
@@ -1890,8 +1907,19 @@ open -a "$APP_PATH" "$@"
 
     private func startDance() {
         strollStepsLeft = 0
+        naijiMusicActive = false
+        sdNaijiMusic?.stop()
         setState(.dance)
         showTemporaryBubble("看我跳支魔性广场舞～♪", durationMs: 3600)
+        needsDisplay = true
+    }
+
+    private func startNaijiMusic() {
+        strollStepsLeft = 0
+        setState(.dance)
+        naijiMusicActive = true
+        showTemporaryBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", durationMs: 4600)
+        playSound(sdNaijiMusic ?? sdNaijiVoice)
         needsDisplay = true
     }
 
@@ -2647,7 +2675,12 @@ open -a "$APP_PATH" "$@"
             case .dance:
                 img = imgDances[(tickN / 4) % imgDances.count]
                 let phase = sin(CGFloat(elapsedMs()) * 0.018)
-                offsetY = -abs(phase) * 5.0 * sizeScale
+                offsetY = -abs(phase) * (naijiMusicActive ? 9.0 : 5.0) * sizeScale
+                if naijiMusicActive {
+                    deg = sin(CGFloat(elapsedMs()) * 0.012) * 8.0
+                    scaleX = 1.0 + 0.04 * phase + springPos
+                    scaleY = 1.0 - 0.035 * phase - springPos * 0.85
+                }
             case .snack:
                 let el = elapsedMs()
                 if el < 520 {
@@ -2868,9 +2901,69 @@ open -a "$APP_PATH" "$@"
 
         if st == .rest {
             drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
+        } else if st == .dance && naijiMusicActive {
+            drawNaijiMusicAccents(cx: anchorX, topY: anchorY - drawH)
         } else if st == .flip || st == .love || st == .dizzy {
             drawMiniEffects(cx: anchorX, topY: anchorY - drawH)
         }
+    }
+
+    private func drawNaijiMusicAccents(cx: CGFloat, topY: CGFloat) {
+        let el = elapsedMs()
+        let s = sizeScale
+        let notes = ["♪", "♫", "♪", "♫"]
+        for i in 0..<4 {
+            let rawP = CGFloat(el / 1400.0) + CGFloat(i) / 4.0
+            let p = rawP - floor(rawP)
+            let alphaR = max(0.0, min(1.0, (p < 0.16) ? (p / 0.16) : (1.0 - p)))
+            if alphaR < 0.06 { continue }
+            let side: CGFloat = (i % 2 == 0 ? -1.0 : 1.0) * (36.0 + CGFloat(i % 2) * 18.0) * s
+            let nx = cx + side + sin(p * 6.283 + CGFloat(i)) * 7.0 * s
+            let ny = topY + 34.0 * s - p * 64.0 * s
+            let fontSize = max(11.0, (15.0 + CGFloat(i % 2) * 3.0) * s)
+            let nf = NSFont.boldSystemFont(ofSize: fontSize)
+            let outlineAttrs: [NSAttributedString.Key: Any] = [
+                .font: nf,
+                .foregroundColor: NSColor(srgbRed: 52.0 / 255.0, green: 34.0 / 255.0, blue: 18.0 / 255.0, alpha: alphaR * 0.96)
+            ]
+            let fillAttrs: [NSAttributedString.Key: Any] = [
+                .font: nf,
+                .foregroundColor: NSColor(srgbRed: 1.0, green: 210.0 / 255.0, blue: 62.0 / 255.0, alpha: alphaR * 0.96)
+            ]
+            let str = notes[i] as NSString
+            let sz = str.size(withAttributes: fillAttrs)
+            str.draw(at: NSPoint(x: nx - sz.width / 2.0 + 1.2 * s, y: ny - sz.height / 2.0 + 1.2 * s), withAttributes: outlineAttrs)
+            str.draw(at: NSPoint(x: nx - sz.width / 2.0, y: ny - sz.height / 2.0), withAttributes: fillAttrs)
+        }
+
+        let bouncePhase = abs(sin(CGFloat(el) * 0.011))
+        let br: CGFloat = 12.5 * s
+        let bx = cx + 52.0 * s
+        let by = topY + frogSize - br - 6.0 * s - bouncePhase * 34.0 * s
+        let ballRect = NSRect(x: bx - br, y: by - br, width: br * 2.0, height: br * 2.0)
+        let ball = NSBezierPath(ovalIn: ballRect)
+        NSColor(srgbRed: 232.0 / 255.0, green: 114.0 / 255.0, blue: 34.0 / 255.0, alpha: 0.96).setFill()
+        ball.fill()
+        let seamColor = NSColor(srgbRed: 58.0 / 255.0, green: 32.0 / 255.0, blue: 16.0 / 255.0, alpha: 0.96)
+        seamColor.setStroke()
+        ball.lineWidth = 1.6 * max(0.85, s)
+        ball.stroke()
+
+        let seams = NSBezierPath()
+        seams.lineWidth = 1.5 * max(0.85, s)
+        seams.move(to: NSPoint(x: bx - br * 0.92, y: by))
+        seams.line(to: NSPoint(x: bx + br * 0.92, y: by))
+        seams.move(to: NSPoint(x: bx, y: by - br * 0.92))
+        seams.line(to: NSPoint(x: bx, y: by + br * 0.92))
+        seams.move(to: NSPoint(x: bx - br * 0.55, y: by - br * 0.72))
+        seams.curve(to: NSPoint(x: bx - br * 0.55, y: by + br * 0.72),
+                    controlPoint1: NSPoint(x: bx - br * 0.12, y: by - br * 0.28),
+                    controlPoint2: NSPoint(x: bx - br * 0.12, y: by + br * 0.28))
+        seams.move(to: NSPoint(x: bx + br * 0.55, y: by - br * 0.72))
+        seams.curve(to: NSPoint(x: bx + br * 0.55, y: by + br * 0.72),
+                    controlPoint1: NSPoint(x: bx + br * 0.12, y: by - br * 0.28),
+                    controlPoint2: NSPoint(x: bx + br * 0.12, y: by + br * 0.28))
+        seams.stroke()
     }
 
     private func drawMiniEffects(cx: CGFloat, topY: CGFloat) {

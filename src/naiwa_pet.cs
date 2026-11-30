@@ -491,7 +491,7 @@ class Pet : Form
     Bitmap[] imgNaidanActs = new Bitmap[6];
     Bitmap imgNaijiIdle;
     Bitmap[] imgNaijiActs = new Bitmap[6];
-    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice;
+    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice, sdNaijiMusic;
     ImageAttributes naifenAttrs;
     Dictionary<string, CustomRoleSet> customRoles = new Dictionary<string, CustomRoleSet>(StringComparer.OrdinalIgnoreCase);
     Font fTitle, fBody, fSub, fBtn;
@@ -534,6 +534,7 @@ class Pet : Form
     float pendingClickRy = 0.5f;
     bool laughFromEating = false;
     bool laughShortOnly = false;
+    bool naijiMusicActive = false;
     Random rng = new Random();
 
     // 转头与盯人 / 随机情绪
@@ -736,6 +737,19 @@ class Pet : Form
             sdNaigouVoice = LoadSnd("naigou_voice.wav");
             sdNaidanVoice = LoadSnd("naidan_voice.wav");
             sdNaijiVoice = LoadSnd("naiji_voice.wav");
+            sdNaijiMusic = LoadSnd("naiji_music.wav");
+            try
+            {
+                string extMusic = Path.Combine(CustomCharactersDir(), "naiji_music.wav");
+                if (File.Exists(extMusic))
+                {
+                    SoundPlayer extSp = new SoundPlayer(extMusic);
+                    extSp.Load();
+                    DisposeSnd(ref sdNaijiMusic);
+                    sdNaijiMusic = extSp;
+                }
+            }
+            catch { }
         }
         catch { }
 
@@ -846,6 +860,7 @@ class Pet : Form
             DisposeSnd(ref sdNaigouVoice);
             DisposeSnd(ref sdNaidanVoice);
             DisposeSnd(ref sdNaijiVoice);
+            DisposeSnd(ref sdNaijiMusic);
         }
         base.Dispose(disposing);
     }
@@ -1422,6 +1437,11 @@ class Pet : Form
         if (dblClickTimer != null) dblClickTimer.Stop();
         if (singleClickTimer != null) singleClickTimer.Stop();
         if (s != St.Idle) recentClickMs.Clear();
+        if (naijiMusicActive && s != St.Dance)
+        {
+            naijiMusicActive = false;
+            try { if (sdNaijiMusic != null) sdNaijiMusic.Stop(); } catch { }
+        }
         st = s;
         stateStartMs = clock.ElapsedMilliseconds;
     }
@@ -1609,7 +1629,7 @@ class Pet : Form
             case St.Peace:
                 if (st == St.Wave && Elapsed() > 1600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Clap && Elapsed() > 1700) { ReturnToIdleWithStare(); return; }
-                if (st == St.Dance && Elapsed() > 4200) { ReturnToIdleWithStare(); return; }
+                if (st == St.Dance && Elapsed() > (naijiMusicActive ? 4600.0 : 4200.0)) { ReturnToIdleWithStare(); return; }
                 if (st == St.Think && Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Peace && Elapsed() > 2400) { ReturnToIdleWithStare(); return; }
                 if (st == St.Rest || tickN % 2 == 0) redraw = true;
@@ -2402,7 +2422,10 @@ class Pet : Form
             dblClickTimer.Stop();
             singleClickTimer.Stop();
             recentClickMs.Clear();
-            GoLaugh(false, false);
+            if (activeRole == "naiji")
+                StartNaijiMusic();
+            else
+                GoLaugh(false, false);
             return;
         }
 
@@ -2487,8 +2510,20 @@ class Pet : Form
     void StartDance()
     {
         strollStepsLeft = 0;
+        naijiMusicActive = false;
+        try { if (sdNaijiMusic != null) sdNaijiMusic.Stop(); } catch { }
         SetState(St.Dance);
         ShowTempBubble(activeRole == "naishu" ? "吱吱♪ 小鼠蹦迪上线！" : "看我跳支魔性广场舞～♪", 3600);
+        Render();
+    }
+
+    void StartNaijiMusic()
+    {
+        strollStepsLeft = 0;
+        SetState(St.Dance);
+        naijiMusicActive = true;
+        ShowTempBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", 4600);
+        Play(sdNaijiMusic != null ? sdNaijiMusic : sdNaijiVoice);
         Render();
     }
 
@@ -3227,7 +3262,13 @@ class Pet : Form
                     {
                         img = imgDances[(tickN / 4) % 6];
                         float phase = (float)Math.Sin(Elapsed() * 0.018);
-                        offsetY = -Math.Abs(phase) * 5f * sc;
+                        offsetY = -Math.Abs(phase) * (naijiMusicActive ? 9f : 5f) * sc;
+                        if (naijiMusicActive)
+                        {
+                            deg = (float)Math.Sin(Elapsed() * 0.012) * 8f;
+                            scaleX = 1f + 0.04f * phase + springPos;
+                            scaleY = 1f - 0.035f * phase - springPos * 0.85f;
+                        }
                         break;
                     }
 
@@ -3492,8 +3533,50 @@ class Pet : Form
             DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.62f);
         else if (st == St.Snack)
             DrawSnackArc(g);
+        else if (st == St.Dance && naijiMusicActive)
+            DrawNaijiMusicAccents(g, anchorX, anchorY - drawH);
         else if (st == St.Flip || st == St.Love || st == St.Dizzy)
             DrawMiniEffects(g, anchorX, anchorY - drawH, drawW);
+    }
+
+    void DrawNaijiMusicAccents(Graphics g, float cx, float topY)
+    {
+        double el = Elapsed();
+        float s = sc;
+        string[] notes = new string[] { "♪", "♫", "♪", "♫" };
+        for (int i = 0; i < 4; i++)
+        {
+            float p = ((float)(el / 1400.0) + i / 4f) % 1.0f;
+            float alphaR = (p < 0.16f) ? (p / 0.16f) : (1f - p);
+            int a = Math.Max(0, Math.Min(255, (int)(alphaR * 245f)));
+            if (a < 15) continue;
+            float side = (i % 2 == 0 ? -1f : 1f) * (36f + (i % 2) * 18f) * s;
+            float nx = cx + side + (float)Math.Sin(p * 6.283f + i) * 7f * s;
+            float ny = topY + 34f * s - p * 64f * s;
+            using (Font nf = new Font(fTitle.FontFamily, Math.Max(11f, (15f + (i % 2) * 3f) * s), FontStyle.Bold))
+            using (SolidBrush nbg = new SolidBrush(Color.FromArgb(a, 52, 34, 18)))
+            using (SolidBrush nfg = new SolidBrush(Color.FromArgb(a, 255, 210, 62)))
+            {
+                g.DrawString(notes[i], nf, nbg, nx + 1.2f * s, ny + 1.2f * s, centerFmt);
+                g.DrawString(notes[i], nf, nfg, nx, ny, centerFmt);
+            }
+        }
+
+        // 右侧弹跳小篮球
+        float bouncePhase = (float)Math.Abs(Math.Sin(el * 0.011));
+        float br = 12.5f * s;
+        float bx = cx + 52f * s;
+        float by = topY + FROG - br - 6f * s - bouncePhase * 34f * s;
+        using (SolidBrush bb = new SolidBrush(Color.FromArgb(245, 232, 114, 34)))
+        using (Pen bp = new Pen(Color.FromArgb(245, 58, 32, 16), 1.6f * dpiScale))
+        {
+            g.FillEllipse(bb, bx - br, by - br, br * 2f, br * 2f);
+            g.DrawEllipse(bp, bx - br, by - br, br * 2f, br * 2f);
+            g.DrawLine(bp, bx - br * 0.92f, by, bx + br * 0.92f, by);
+            g.DrawLine(bp, bx, by - br * 0.92f, bx, by + br * 0.92f);
+            g.DrawArc(bp, bx - br * 1.15f, by - br * 0.7f, br * 0.95f, br * 1.4f, -65f, 130f);
+            g.DrawArc(bp, bx + br * 0.2f, by - br * 0.7f, br * 0.95f, br * 1.4f, 115f, 130f);
+        }
     }
 
     void DrawMiniEffects(Graphics g, float cx, float topY, float drawW)

@@ -110,6 +110,7 @@ REQUIRED_ASSETS=(
   "assets/naigou_voice.wav"
   "assets/naidan_voice.wav"
   "assets/naiji_voice.wav"
+  "assets/naiji_music.wav"
 )
 
 for f in "${REQUIRED_ASSETS[@]}"; do

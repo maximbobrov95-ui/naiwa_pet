@@ -110,6 +110,7 @@ if not exist dist mkdir dist
   /resource:assets\naigou_voice.wav,naigou_voice.wav ^
   /resource:assets\naidan_voice.wav,naidan_voice.wav ^
   /resource:assets\naiji_voice.wav,naiji_voice.wav ^
+  /resource:assets\naiji_music.wav,naiji_music.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (
