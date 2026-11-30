@@ -28,6 +28,9 @@ enum PetState {
     case dropFall
     case cry
     case snack
+    case flip
+    case love
+    case dizzy
 }
 
 private final class CustomRoleSet {
@@ -237,6 +240,19 @@ final class PetView: NSView {
     private var runAwayDir: CGFloat = -1.0
     private var pointCardOnLeft: Bool = false
     private var summonedNearCursor: Bool = false
+
+    // 趣味互动：搓头搓毛 / 晃晕 / 后空翻
+    private var headRubLastX: CGFloat = 0.0
+    private var headRubLastDir: Int = 0
+    private var headRubCount: Int = 0
+    private var headRubWindowStart: TimeInterval = 0.0
+    private var dragShakeLastX: CGFloat = 0.0
+    private var dragShakeLastDir: Int = 0
+    private var dragShakeCount: Int = 0
+    private var dragShakeStart: TimeInterval = 0.0
+    private var dizzySkipSpin: Bool = false
+    private var dizzyWobbleShown: Bool = false
+    private var flipLandTriggered: Bool = false
 
     private var chewN: Int = 0
     private var rotIdx: Int = 0
@@ -820,7 +836,7 @@ open -a "$APP_PATH" "$@"
         }
         if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
             bubbleClearTick = -1
-            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
+            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
                 bubbleText = ""
                 needsDisplay = true
             }
@@ -954,6 +970,32 @@ open -a "$APP_PATH" "$@"
                 showTemporaryBubble(msg, durationMs: 2200)
                 return
             }
+            redraw = true
+
+        case .flip:
+            let el = elapsedMs()
+            if el >= 920 && !flipLandTriggered {
+                flipLandTriggered = true
+                springPos = 0.10
+                springVel = -0.38
+                playRoleGreet()
+                showTemporaryBubble("咻——完美落地！裁判给个 10 分不过分吧？", durationMs: 2200)
+            }
+            if el >= 1250 { returnToIdleWithStare(); return }
+            redraw = true
+
+        case .love:
+            if elapsedMs() >= 2400 { returnToIdleWithStare(); return }
+            redraw = true
+
+        case .dizzy:
+            let el = elapsedMs()
+            let spinDur = dizzySkipSpin ? 0.0 : 1050.0
+            if el >= spinDur && !dizzyWobbleShown {
+                dizzyWobbleShown = true
+                showTemporaryBubble("转晕了转晕了…星星都在眼前跳广场舞了 ★_★", durationMs: 2200, force: true)
+            }
+            if el >= spinDur + 1450.0 { returnToIdleWithStare(); return }
             redraw = true
 
         case .cry:
@@ -1201,6 +1243,43 @@ open -a "$APP_PATH" "$@"
         }
 
         if prevMode != lookMode { redraw = true }
+
+        // 摸头连续左右搓动自动触发「发射小心心」
+        if !dragging && bubbleText.isEmpty {
+            let winPt = win.convertPoint(fromScreen: mouseScreen)
+            let p = convert(winPt, from: nil)
+            let rx = p.x - winWidth / 2.0
+            let ry = (p.y - frogTop) / frogSize
+            let nowUp = ProcessInfo.processInfo.systemUptime
+            if abs(rx) < frogSize * 0.36 && ry >= 0.0 && ry < 0.36 {
+                if headRubLastDir == 0 && headRubLastX == 0.0 {
+                    headRubLastX = mouseScreen.x
+                }
+                let diff = mouseScreen.x - headRubLastX
+                if abs(diff) >= 12.0 * sizeScale {
+                    let dir = (diff > 0) ? 1 : -1
+                    headRubLastX = mouseScreen.x
+                    if nowUp - headRubWindowStart > 1.5 {
+                        headRubCount = 0
+                        headRubWindowStart = nowUp
+                    }
+                    if dir != headRubLastDir && headRubLastDir != 0 {
+                        headRubCount += 1
+                    }
+                    headRubLastDir = dir
+                    if headRubCount >= 5 {
+                        headRubCount = 0
+                        headRubLastDir = 0
+                        startLove()
+                        return
+                    }
+                }
+            } else if nowUp - headRubWindowStart > 1.6 {
+                headRubCount = 0
+                headRubLastDir = 0
+                headRubLastX = 0.0
+            }
+        }
     }
 
     private func updateEyeTracking() -> Bool {
@@ -1453,8 +1532,11 @@ open -a "$APP_PATH" "$@"
     }
 
     private func activeIdleSprite() -> (image: NSImage, flipX: Bool) {
-        if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
-            return (imgWalks[(tickN / 4) % 8], isChasingMouse ? facingRight : (strollDir > 0))
+        if isChasingMouse {
+            return (imgRuns[(tickN / 2) % imgRuns.count], facingRight)
+        }
+        if strollStepsLeft > 0 && !isCursorOverFrog() {
+            return (imgWalks[(tickN / 4) % 8], strollDir > 0)
         }
         if lookMode == 1 { return (imgLookFront, facingRight) }
         if lookMode == 2 { return (imgLookListen, facingRight) }
@@ -1485,6 +1567,9 @@ open -a "$APP_PATH" "$@"
         case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]
         case .peace: targetImg = imgPeace
         case .snack: targetImg = (elapsedMs() < 520) ? imgMouth : imgChew
+        case .flip: targetImg = (elapsedMs() < 220) ? imgLooks[0] : (elapsedMs() < 920 ? imgHold : imgPeace)
+        case .love: targetImg = imgWaves[(tickN / 5) % imgWaves.count]
+        case .dizzy: targetImg = (dizzySkipSpin || elapsedMs() >= 1050.0) ? imgSad : imgLookFront
         default: return true
         }
         var dummyEyes = false
@@ -1506,7 +1591,7 @@ open -a "$APP_PATH" "$@"
 
     private func canAcceptDropNow() -> Bool {
         return st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -1570,6 +1655,10 @@ open -a "$APP_PATH" "$@"
         lastDragScreenY = downScreen.y
         lastDragUptime = ProcessInfo.processInfo.systemUptime
         dragVyScreen = 0.0
+        dragShakeCount = 0
+        dragShakeLastDir = 0
+        dragShakeLastX = downScreen.x
+        dragShakeStart = lastDragUptime
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -1582,6 +1671,20 @@ open -a "$APP_PATH" "$@"
         lastDragScreenY = cur.y
         lastDragUptime = now
 
+        let sdx = cur.x - dragShakeLastX
+        if abs(sdx) >= 18.0 * sizeScale {
+            let dir = (sdx > 0) ? 1 : -1
+            dragShakeLastX = cur.x
+            if now - dragShakeStart > 1.2 {
+                dragShakeCount = 0
+                dragShakeStart = now
+            }
+            if dir != dragShakeLastDir && dragShakeLastDir != 0 {
+                dragShakeCount += 1
+            }
+            dragShakeLastDir = dir
+        }
+
         let dx = cur.x - downScreen.x
         let dy = cur.y - downScreen.y
         if !moved && (abs(dx) > 4 || abs(dy) > 4) {
@@ -1591,7 +1694,7 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
+            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
                 setState(.idle)
             }
         }
@@ -1652,6 +1755,11 @@ open -a "$APP_PATH" "$@"
                     needsDisplay = true
                     return
                 }
+                if dragShakeCount >= 4 && (ProcessInfo.processInfo.systemUptime - dragShakeStart <= 1.2) {
+                    dragShakeCount = 0
+                    startDizzy(skipSpin: true)
+                    return
+                }
             }
             springPos = -0.07
             springVel = 0.36
@@ -1673,7 +1781,7 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack {
+        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy {
             setState(.idle)
             clearBubbleImmediate()
             springPos = 0.07
@@ -1816,13 +1924,38 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    private func startFlip() {
+        strollStepsLeft = 0
+        flipLandTriggered = false
+        setState(.flip)
+        clearBubbleImmediate()
+        needsDisplay = true
+    }
+
+    private func startLove() {
+        strollStepsLeft = 0
+        setState(.love)
+        playRoleGreet()
+        showTemporaryBubble("Biubiu～♥ 发射今日份暴击爱心！", durationMs: 2300, force: true)
+        needsDisplay = true
+    }
+
+    private func startDizzy(skipSpin: Bool) {
+        strollStepsLeft = 0
+        dizzySkipSpin = skipSpin
+        dizzyWobbleShown = false
+        setState(.dizzy)
+        if !skipSpin { clearBubbleImmediate() }
+        needsDisplay = true
+    }
+
     func populateMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.autoenablesItems = false
 
         let isVisible = window?.isVisible ?? true
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack)
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack || st == .flip || st == .love || st == .dizzy)
         let feedItem = NSMenuItem(title: "喂个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
@@ -1864,6 +1997,9 @@ open -a "$APP_PATH" "$@"
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
             ("比耶吐舌卖萌", #selector(menuPeaceNow)),
+            ("原地后空翻", #selector(menuFlipNow)),
+            ("发射小心心", #selector(menuLoveNow)),
+            ("转圈圈头晕", #selector(menuDizzyNow)),
             ("捧腹大笑！", #selector(menuLaughNow)),
             ("委屈哭泣", #selector(menuCryNow))
         ] {
@@ -2080,6 +2216,9 @@ open -a "$APP_PATH" "$@"
     @objc private func menuClapNow() { showFromStatusBar(); startClap(quiet: false) }
     @objc private func menuThinkNow() { showFromStatusBar(); startThink(quiet: false) }
     @objc private func menuPeaceNow() { showFromStatusBar(); startPeace(quiet: false) }
+    @objc private func menuFlipNow() { showFromStatusBar(); startFlip() }
+    @objc private func menuLoveNow() { showFromStatusBar(); startLove() }
+    @objc private func menuDizzyNow() { showFromStatusBar(); startDizzy(skipSpin: false) }
 
     @objc private func menuLaughNow() {
         showFromStatusBar()
@@ -2468,9 +2607,12 @@ open -a "$APP_PATH" "$@"
         } else {
             switch st {
             case .idle:
-                if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
+                if isChasingMouse {
+                    img = imgRuns[(tickN / 2) % imgRuns.count]
+                    flipX = facingRight
+                } else if strollStepsLeft > 0 && !isCursorOverFrog() {
                     img = imgWalks[(tickN / 4) % 8]
-                    flipX = isChasingMouse ? facingRight : (strollDir > 0)
+                    flipX = (strollDir > 0)
                 } else {
                     if lookMode == 1 {
                         img = imgLookFront
@@ -2525,6 +2667,47 @@ open -a "$APP_PATH" "$@"
                 let bounce = sin(CGFloat(elapsedMs()) * 0.015)
                 scaleX = 1.0 + 0.018 * bounce + springPos
                 scaleY = 1.0 - 0.016 * bounce - springPos * 0.85
+            case .flip:
+                let el = elapsedMs()
+                if el < 220 {
+                    let t = CGFloat(el / 220.0)
+                    img = imgLooks[0]
+                    flipX = facingRight
+                    scaleX = 1.0 + 0.14 * t
+                    scaleY = 1.0 - 0.16 * t
+                } else if el < 920 {
+                    let u = CGFloat((el - 220.0) / 700.0)
+                    img = imgHold
+                    flipX = facingRight
+                    offsetY = -sin(u * .pi) * 90.0 * sizeScale
+                    deg = (facingRight ? -1.0 : 1.0) * u * 360.0
+                } else {
+                    img = imgPeace
+                    scaleX = 1.0 + springPos
+                    scaleY = 1.0 - springPos * 0.85
+                }
+            case .love:
+                let el = elapsedMs()
+                img = imgWaves[(tickN / 5) % imgWaves.count]
+                let ph = sin(CGFloat(el) * 0.012)
+                deg = ph * 5.0
+                scaleX = 1.0 + 0.025 * abs(ph)
+                scaleY = 1.0 - 0.020 * abs(ph)
+            case .dizzy:
+                let el = elapsedMs()
+                let spinDur = dizzySkipSpin ? 0.0 : 1050.0
+                if el < spinDur {
+                    img = imgLookFront
+                    let c = cos(CGFloat(el) * 0.022)
+                    scaleX = 0.22 + 0.78 * abs(c)
+                    flipX = (c < 0.0)
+                } else {
+                    let wEl = el - spinDur
+                    img = imgSad
+                    let wob = sin(CGFloat(wEl) * 0.018)
+                    deg = wob * 9.0
+                    offsetY = -abs(wob) * 3.0 * sizeScale
+                }
             case .dropFall:
                 img = imgHold
                 deg = sin(CGFloat(tickN) * 0.45) * 8.0
@@ -2685,7 +2868,95 @@ open -a "$APP_PATH" "$@"
 
         if st == .rest {
             drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
+        } else if st == .flip || st == .love || st == .dizzy {
+            drawMiniEffects(cx: anchorX, topY: anchorY - drawH)
         }
+    }
+
+    private func drawMiniEffects(cx: CGFloat, topY: CGFloat) {
+        let el = elapsedMs()
+        let s = sizeScale
+        if st == .flip && el >= 220 && el < 920 {
+            let u = CGFloat((el - 220.0) / 700.0)
+            let baseY = topY + 28.0 * s
+            let stars: [(CGFloat, CGFloat)] = [(-48.0, 20.0), (46.0, 24.0), (-30.0, -18.0), (34.0, -14.0)]
+            let alphaR = max(0.0, min(1.0, sin(u * .pi)))
+            if alphaR < 0.06 { return }
+            for (i, stPos) in stars.enumerated() {
+                let rOut = (11.0 + 3.0 * sin(CGFloat(tickN) * 0.4 + CGFloat(i))) * s
+                let sx = cx + stPos.0 * s
+                let sy = baseY + stPos.1 * s + u * 24.0 * s
+                let sp = makeStarPath(cx: sx, cy: sy, rOut: rOut, rIn: rOut * 0.28, points: 4)
+                NSColor(srgbRed: 1.0, green: 224.0 / 255.0, blue: 72.0 / 255.0, alpha: alphaR * 0.92).setFill()
+                sp.fill()
+                NSColor.white.withAlphaComponent(alphaR * 0.92).setStroke()
+                sp.lineWidth = 1.5 * max(0.85, s)
+                sp.stroke()
+            }
+        } else if st == .love {
+            for i in 0..<6 {
+                let rawP = CGFloat(el / 1200.0) + CGFloat(i) / 6.0
+                let p = rawP - floor(rawP)
+                let alphaR = max(0.0, min(1.0, (p < 0.18) ? (p / 0.18) : (1.0 - p)))
+                if alphaR < 0.06 { continue }
+                let side: CGFloat = (i % 2 == 0 ? -1.0 : 1.0) * (20.0 + CGFloat(i % 3) * 14.0) * s
+                let hx = cx + side + sin(p * 6.283 + CGFloat(i)) * 9.0 * s
+                let hy = topY + 26.0 * s - p * 68.0 * s
+                let hsz = (12.0 + 4.0 * CGFloat(i % 2)) * s
+                let hp = makeHeartPath(cx: hx, cy: hy, size: hsz)
+                NSColor(srgbRed: 245.0 / 255.0, green: 86.0 / 255.0, blue: 128.0 / 255.0, alpha: alphaR * 0.94).setFill()
+                hp.fill()
+                NSColor.white.withAlphaComponent(alphaR * 0.94).setStroke()
+                hp.lineWidth = 1.8 * max(0.85, s)
+                hp.stroke()
+            }
+        } else if st == .dizzy {
+            let spinDur = dizzySkipSpin ? 0.0 : 1050.0
+            if el < spinDur { return }
+            for i in 0..<3 {
+                let ang = CGFloat(el) * 0.008 + CGFloat(i) * (.pi * 2.0 / 3.0)
+                let sx = cx + cos(ang) * 44.0 * s
+                let sy = topY + 12.0 * s + sin(ang) * 11.0 * s
+                let rOut = 9.5 * s
+                let sp = makeStarPath(cx: sx, cy: sy, rOut: rOut, rIn: rOut * 0.45, points: 5)
+                NSColor(srgbRed: 1.0, green: 212.0 / 255.0, blue: 56.0 / 255.0, alpha: 0.96).setFill()
+                sp.fill()
+                NSColor.white.withAlphaComponent(0.96).setStroke()
+                sp.lineWidth = 1.6 * max(0.85, s)
+                sp.stroke()
+            }
+        }
+    }
+
+    private func makeStarPath(cx: CGFloat, cy: CGFloat, rOut: CGFloat, rIn: CGFloat, points: Int) -> NSBezierPath {
+        let p = NSBezierPath()
+        for i in 0..<(points * 2) {
+            let ang = CGFloat(i) * .pi / CGFloat(points) - .pi / 2.0
+            let r = (i % 2 == 0) ? rOut : rIn
+            let pt = NSPoint(x: cx + cos(ang) * r, y: cy + sin(ang) * r)
+            if i == 0 { p.move(to: pt) } else { p.line(to: pt) }
+        }
+        p.close()
+        return p
+    }
+
+    private func makeHeartPath(cx: CGFloat, cy: CGFloat, size: CGFloat) -> NSBezierPath {
+        let p = NSBezierPath()
+        let w = size
+        let h = size * 0.92
+        p.move(to: NSPoint(x: cx, y: cy - h * 0.18))
+        p.curve(
+            to: NSPoint(x: cx, y: cy + h * 0.48),
+            controlPoint1: NSPoint(x: cx - w * 0.45, y: cy - h * 0.65),
+            controlPoint2: NSPoint(x: cx - w * 0.72, y: cy + h * 0.05)
+        )
+        p.curve(
+            to: NSPoint(x: cx, y: cy - h * 0.18),
+            controlPoint1: NSPoint(x: cx + w * 0.72, y: cy + h * 0.05),
+            controlPoint2: NSPoint(x: cx + w * 0.45, y: cy - h * 0.65)
+        )
+        p.close()
+        return p
     }
 
     private func drawSnackArc() {
@@ -2787,15 +3058,17 @@ open -a "$APP_PATH" "$@"
                 return actImgs[(tickN / 5) % actImgs.count]
             }
             return idleImg
-        case .summonWalk, .runAway, .dance, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack:
+        case .summonWalk, .runAway, .dance, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack, .flip:
             return actImgs[(tickN / 5) % actImgs.count]
         case .summonGreet:
             if let wave = waveOverride, elapsedMs() < 260 { return wave }
             return actImgs[(Int(elapsedMs() / 130.0)) % actImgs.count]
-        case .wave, .peace:
+        case .wave, .peace, .love:
             return waveOverride ?? actImgs[(tickN / 5) % actImgs.count]
         case .think, .dialog, .confirm:
             return waveOverride ?? idleImg
+        case .dizzy:
+            return (dizzySkipSpin || elapsedMs() >= 1050.0) ? idleImg : actImgs[(tickN / 4) % actImgs.count]
         default:
             return idleImg
         }
@@ -2840,9 +3113,11 @@ open -a "$APP_PATH" "$@"
                 case .dance: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
                 case .laugh, .throwOut: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
                 case .rest: return crs.frame("rest.png") ?? rawImg
-                case .sad, .cry: return crs.frame("sad.png") ?? rawImg
+                case .sad, .cry, .dizzy: return crs.frame("sad.png") ?? rawImg
                 case .confirm: return crs.frame("point.png") ?? rawImg
                 case .peace: return crs.frame("peace.png") ?? rawImg
+                case .flip: return crs.frame("hold.png") ?? rawImg
+                case .love: return crs.frame("wave\(((tickN / 5) % 4) + 1).png") ?? rawImg
                 default: return crs.frame("idle.png") ?? rawImg
                 }
             }
@@ -2969,7 +3244,7 @@ open -a "$APP_PATH" "$@"
         let dy = mouseScreen.y - bodyCy
         let dist = hypot(dx, dy)
         if dist < frogSize * 0.60 { return false }
-        let speed = 9.5 * sizeScale
+        let speed = min(min(24.0 * sizeScale, max(15.5 * sizeScale, dist * 0.14)), dist)
         facingRight = (dx >= 0)
         let nx = winFrame.origin.x + dx / dist * speed
         let ny = winFrame.origin.y + dy / dist * speed

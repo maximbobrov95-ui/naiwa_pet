@@ -415,7 +415,8 @@ static class Nat
 enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
-    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry, Snack
+    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry, Snack,
+    Flip, Love, Dizzy
 }
 
 class CustomRoleSet
@@ -553,6 +554,13 @@ class Pet : Form
     int runAwayDir = -1;
     bool pointCardOnLeft = false;
     bool pointingAtDesktopIcon = false;
+
+    // 趣味互动：搓头搓毛 / 晃晕 / 后空翻
+    int headRubLastX = 0, headRubLastDir = 0, headRubCount = 0;
+    long headRubWindowMs = 0;
+    int dragShakeLastX = 0, dragShakeLastDir = 0, dragShakeCount = 0;
+    long dragShakeWindowMs = 0;
+    bool dizzySkipSpin = false, dizzyWobbleShown = false, flipLandTriggered = false;
 
     // 动作时长控制
     int chewN, rotIdx;
@@ -1329,7 +1337,7 @@ class Pet : Form
                 string full = TryResolveFullPath(dropped);
                 if (full != null && Nat.GetFileIdentity(full).Valid)
                 {
-                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
+                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack || st == St.Flip || st == St.Love || st == St.Dizzy)
                         SetState(St.Idle);
                     if (st == St.Idle)
                     {
@@ -1457,7 +1465,7 @@ class Pet : Form
         if (bubbleClearTick >= 0 && tickN >= bubbleClearTick)
         {
             bubbleClearTick = -1;
-            if (st == St.Idle || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
+            if (st == St.Idle || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack || st == St.Flip || st == St.Love || st == St.Dizzy)
             {
                 bubbleText = "";
                 Render();
@@ -1628,6 +1636,41 @@ class Pet : Form
                         ShowTempBubble(snackMsg, 2200);
                         return;
                     }
+                    redraw = true;
+                    break;
+                }
+
+            case St.Flip:
+                {
+                    double el = Elapsed();
+                    if (el >= 920 && !flipLandTriggered)
+                    {
+                        flipLandTriggered = true;
+                        springPos = 0.10f;
+                        springVel = -0.38f;
+                        PlayRoleGreet();
+                        ShowTempBubble("咻——完美落地！裁判给个 10 分不过分吧？", 2200);
+                    }
+                    if (el >= 1250) { ReturnToIdleWithStare(); return; }
+                    redraw = true;
+                    break;
+                }
+
+            case St.Love:
+                if (Elapsed() >= 2400) { ReturnToIdleWithStare(); return; }
+                redraw = true;
+                break;
+
+            case St.Dizzy:
+                {
+                    double el = Elapsed();
+                    double spinDur = dizzySkipSpin ? 0.0 : 1050.0;
+                    if (el >= spinDur && !dizzyWobbleShown)
+                    {
+                        dizzyWobbleShown = true;
+                        ShowTempBubble("转晕了转晕了…星星都在眼前跳广场舞了 ★_★", 2200, true);
+                    }
+                    if (el >= spinDur + 1450.0) { ReturnToIdleWithStare(); return; }
                     redraw = true;
                     break;
                 }
@@ -1879,6 +1922,46 @@ class Pet : Form
         }
 
         if (prevMode != lookMode) redraw = true;
+
+        // 摸头连续左右搓动自动触发「发射小心心」
+        if (!dragging && bubbleText.Length == 0)
+        {
+            int rx = cur.X - (x + W / 2);
+            float ry = (float)(cur.Y - (y + frogTop)) / FROG;
+            long nowMs = clock.ElapsedMilliseconds;
+            if (Math.Abs(rx) < FROG * 0.36f && ry >= 0f && ry < 0.36f)
+            {
+                if (headRubLastDir == 0 && headRubLastX == 0)
+                    headRubLastX = cur.X;
+                int diff = cur.X - headRubLastX;
+                if (Math.Abs(diff) >= 12f * sc)
+                {
+                    int dir = (diff > 0) ? 1 : -1;
+                    headRubLastX = cur.X;
+                    if (nowMs - headRubWindowMs > 1500)
+                    {
+                        headRubCount = 0;
+                        headRubWindowMs = nowMs;
+                    }
+                    if (dir != headRubLastDir && headRubLastDir != 0)
+                        headRubCount++;
+                    headRubLastDir = dir;
+                    if (headRubCount >= 5)
+                    {
+                        headRubCount = 0;
+                        headRubLastDir = 0;
+                        StartLove();
+                        return;
+                    }
+                }
+            }
+            else if (nowMs - headRubWindowMs > 1600)
+            {
+                headRubCount = 0;
+                headRubLastDir = 0;
+                headRubLastX = 0;
+            }
+        }
     }
 
     bool IsCursorOverFrog()
@@ -2175,6 +2258,10 @@ class Pet : Form
         lastDragScreenY = downScreen.Y;
         lastDragMs = clock.ElapsedMilliseconds;
         dragVy = 0f;
+        dragShakeCount = 0;
+        dragShakeLastDir = 0;
+        dragShakeLastX = downScreen.X;
+        dragShakeWindowMs = lastDragMs;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -2189,6 +2276,21 @@ class Pet : Form
         lastDragScreenY = cur.Y;
         lastDragMs = now;
 
+        int sdx = cur.X - dragShakeLastX;
+        if (Math.Abs(sdx) >= 18f * sc)
+        {
+            int dir = (sdx > 0) ? 1 : -1;
+            dragShakeLastX = cur.X;
+            if (now - dragShakeWindowMs > 1200)
+            {
+                dragShakeCount = 0;
+                dragShakeWindowMs = now;
+            }
+            if (dir != dragShakeLastDir && dragShakeLastDir != 0)
+                dragShakeCount++;
+            dragShakeLastDir = dir;
+        }
+
         int dx = cur.X - downScreen.X, dy = cur.Y - downScreen.Y;
         if (!moved && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4))
         {
@@ -2196,7 +2298,7 @@ class Pet : Form
             if (dblClickTimer != null) dblClickTimer.Stop();
             if (singleClickTimer != null) singleClickTimer.Stop();
             recentClickMs.Clear();
-            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
+            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack || st == St.Flip || st == St.Love || st == St.Dizzy)
                 SetState(St.Idle);
         }
         if (moved)
@@ -2233,6 +2335,12 @@ class Pet : Form
                 Render();
                 return;
             }
+            if (st == St.Idle && dragShakeCount >= 4 && (clock.ElapsedMilliseconds - dragShakeWindowMs <= 1200))
+            {
+                dragShakeCount = 0;
+                StartDizzy(true);
+                return;
+            }
             springPos = -0.07f;
             springVel = 0.36f;
             Render();
@@ -2258,7 +2366,7 @@ class Pet : Form
             UnpeekToIdle();
             return;
         }
-        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack)
+        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack || st == St.Flip || st == St.Love || st == St.Dizzy)
         {
             SetState(St.Idle);
             ClearBubbleImmediate();
@@ -2418,13 +2526,41 @@ class Pet : Form
         Render();
     }
 
+    void StartFlip()
+    {
+        strollStepsLeft = 0;
+        flipLandTriggered = false;
+        SetState(St.Flip);
+        ClearBubbleImmediate();
+        Render();
+    }
+
+    void StartLove()
+    {
+        strollStepsLeft = 0;
+        SetState(St.Love);
+        PlayRoleGreet();
+        ShowTempBubble("Biubiu～♥ 发射今日份暴击爱心！", 2300, true);
+        Render();
+    }
+
+    void StartDizzy(bool skipSpin)
+    {
+        strollStepsLeft = 0;
+        dizzySkipSpin = skipSpin;
+        dizzyWobbleShown = false;
+        SetState(St.Dizzy);
+        if (!skipSpin) ClearBubbleImmediate();
+        Render();
+    }
+
     void ShowPetMenu(Point screenPos)
     {
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Closed += delegate { BeginInvoke((Action)delegate { menu.Dispose(); }); };
 
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
-            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack);
+            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack || st == St.Flip || st == St.Love || st == St.Dizzy);
 
         ToolStripMenuItem feedItem = new ToolStripMenuItem("喂个文件…");
         feedItem.Enabled = canInteract;
@@ -2486,6 +2622,18 @@ class Pet : Form
         ToolStripMenuItem actPeace = new ToolStripMenuItem("比耶吐舌卖萌");
         actPeace.Click += delegate { ShowFromTray(); StartPeace(false); };
         actRoot.DropDownItems.Add(actPeace);
+
+        ToolStripMenuItem actFlip = new ToolStripMenuItem("原地后空翻");
+        actFlip.Click += delegate { ShowFromTray(); StartFlip(); };
+        actRoot.DropDownItems.Add(actFlip);
+
+        ToolStripMenuItem actLove = new ToolStripMenuItem("发射小心心");
+        actLove.Click += delegate { ShowFromTray(); StartLove(); };
+        actRoot.DropDownItems.Add(actLove);
+
+        ToolStripMenuItem actDizzy = new ToolStripMenuItem("转圈圈头晕");
+        actDizzy.Click += delegate { ShowFromTray(); StartDizzy(false); };
+        actRoot.DropDownItems.Add(actDizzy);
 
         ToolStripMenuItem actLaugh = new ToolStripMenuItem("捧腹大笑！");
         actLaugh.Click += delegate { ShowFromTray(); GoLaugh(false, false); };
@@ -3017,7 +3165,7 @@ class Pet : Form
                 case St.Idle:
                     if (isChasingMouse)
                     {
-                        img = imgRuns[(tickN / 3) % 6];
+                        img = imgRuns[(tickN / 2) % 6];
                         flipX = facingRight;
                     }
                     else if (strollStepsLeft > 0 && !IsCursorOverFrog())
@@ -3112,6 +3260,67 @@ class Pet : Form
                         float bounce = (float)Math.Sin(Elapsed() * 0.015);
                         scaleX = 1f + 0.018f * bounce + springPos;
                         scaleY = 1f - 0.016f * bounce - springPos * 0.85f;
+                        break;
+                    }
+
+                case St.Flip:
+                    {
+                        double el = Elapsed();
+                        if (el < 220)
+                        {
+                            float t = (float)(el / 220.0);
+                            img = imgLooks[0];
+                            flipX = facingRight;
+                            scaleX = 1f + 0.14f * t;
+                            scaleY = 1f - 0.16f * t;
+                        }
+                        else if (el < 920)
+                        {
+                            float u = (float)((el - 220.0) / 700.0);
+                            img = imgHold;
+                            flipX = facingRight;
+                            offsetY = -(float)Math.Sin(u * Math.PI) * 90f * sc;
+                            deg = (facingRight ? -1f : 1f) * u * 360f;
+                        }
+                        else
+                        {
+                            img = imgPeace;
+                            scaleX = 1f + springPos;
+                            scaleY = 1f - springPos * 0.85f;
+                        }
+                        break;
+                    }
+
+                case St.Love:
+                    {
+                        double el = Elapsed();
+                        img = imgWaves[(tickN / 5) % 4];
+                        float ph = (float)Math.Sin(el * 0.012);
+                        deg = ph * 5f;
+                        scaleX = 1f + 0.025f * Math.Abs(ph);
+                        scaleY = 1f - 0.020f * Math.Abs(ph);
+                        break;
+                    }
+
+                case St.Dizzy:
+                    {
+                        double el = Elapsed();
+                        double spinDur = dizzySkipSpin ? 0.0 : 1050.0;
+                        if (el < spinDur)
+                        {
+                            img = imgLookFront;
+                            float c = (float)Math.Cos(el * 0.022);
+                            scaleX = 0.22f + 0.78f * Math.Abs(c);
+                            flipX = (c < 0f);
+                        }
+                        else
+                        {
+                            double wEl = el - spinDur;
+                            img = imgSad;
+                            float wob = (float)Math.Sin(wEl * 0.018);
+                            deg = wob * 9f;
+                            offsetY = -Math.Abs(wob) * 3f * sc;
+                        }
                         break;
                     }
 
@@ -3283,6 +3492,103 @@ class Pet : Form
             DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.62f);
         else if (st == St.Snack)
             DrawSnackArc(g);
+        else if (st == St.Flip || st == St.Love || st == St.Dizzy)
+            DrawMiniEffects(g, anchorX, anchorY - drawH, drawW);
+    }
+
+    void DrawMiniEffects(Graphics g, float cx, float topY, float drawW)
+    {
+        double el = Elapsed();
+        float s = sc;
+        if (st == St.Flip && el >= 220 && el < 920)
+        {
+            float u = (float)((el - 220.0) / 700.0);
+            float baseY = topY + 28f * s;
+            float[][] stars = new float[][] {
+                new float[] { -48f, 20f }, new float[] { 46f, 24f },
+                new float[] { -30f, -18f }, new float[] { 34f, -14f }
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                float alphaR = (float)Math.Sin(u * Math.PI);
+                int a = Math.Max(0, Math.Min(255, (int)(alphaR * 235f)));
+                if (a < 15) continue;
+                float rOut = (11f + 3f * (float)Math.Sin(tickN * 0.4 + i)) * s;
+                float sx = cx + stars[i][0] * s;
+                float sy = baseY + stars[i][1] * s + u * 24f * s;
+                using (GraphicsPath sp = MakeStarPath(sx, sy, rOut, rOut * 0.28f, 4))
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(a, 255, 224, 72)))
+                using (Pen spen = new Pen(Color.FromArgb(a, 255, 255, 255), 1.5f * dpiScale))
+                {
+                    g.FillPath(sb, sp);
+                    g.DrawPath(spen, sp);
+                }
+            }
+        }
+        else if (st == St.Love)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float p = ((float)(el / 1200.0) + i / 6f) % 1.0f;
+                float alphaR = (p < 0.18f) ? (p / 0.18f) : (1f - p);
+                int a = Math.Max(0, Math.Min(255, (int)(alphaR * 240f)));
+                if (a < 15) continue;
+                float side = (i % 2 == 0 ? -1f : 1f) * (20f + (i % 3) * 14f) * s;
+                float hx = cx + side + (float)Math.Sin(p * 6.283f + i) * 9f * s;
+                float hy = topY + 26f * s - p * 68f * s;
+                float hsz = (12f + 4f * (i % 2)) * s;
+                using (GraphicsPath hp = MakeHeartPath(hx, hy, hsz))
+                using (SolidBrush hb = new SolidBrush(Color.FromArgb(a, 245, 86, 128)))
+                using (Pen hpen = new Pen(Color.FromArgb(a, 255, 255, 255), 1.8f * dpiScale))
+                {
+                    g.FillPath(hb, hp);
+                    g.DrawPath(hpen, hp);
+                }
+            }
+        }
+        else if (st == St.Dizzy)
+        {
+            double spinDur = dizzySkipSpin ? 0.0 : 1050.0;
+            if (el < spinDur) return;
+            for (int i = 0; i < 3; i++)
+            {
+                double ang = el * 0.008 + i * (Math.PI * 2.0 / 3.0);
+                float sx = cx + (float)Math.Cos(ang) * 44f * s;
+                float sy = topY + 12f * s + (float)Math.Sin(ang) * 11f * s;
+                float rOut = 9.5f * s;
+                using (GraphicsPath sp = MakeStarPath(sx, sy, rOut, rOut * 0.45f, 5))
+                using (SolidBrush sb = new SolidBrush(Color.FromArgb(245, 255, 212, 56)))
+                using (Pen spen = new Pen(Color.FromArgb(245, 255, 255, 255), 1.6f * dpiScale))
+                {
+                    g.FillPath(sb, sp);
+                    g.DrawPath(spen, sp);
+                }
+            }
+        }
+    }
+
+    static GraphicsPath MakeStarPath(float cx, float cy, float rOut, float rIn, int points)
+    {
+        GraphicsPath gp = new GraphicsPath();
+        PointF[] pts = new PointF[points * 2];
+        for (int i = 0; i < points * 2; i++)
+        {
+            double ang = i * Math.PI / points - Math.PI / 2.0;
+            float r = (i % 2 == 0) ? rOut : rIn;
+            pts[i] = new PointF(cx + (float)Math.Cos(ang) * r, cy + (float)Math.Sin(ang) * r);
+        }
+        gp.AddPolygon(pts);
+        return gp;
+    }
+
+    static GraphicsPath MakeHeartPath(float cx, float cy, float size)
+    {
+        GraphicsPath gp = new GraphicsPath();
+        float w = size, h = size * 0.92f;
+        gp.AddBezier(cx, cy - h * 0.18f, cx - w * 0.45f, cy - h * 0.65f, cx - w * 0.72f, cy + h * 0.05f, cx, cy + h * 0.48f);
+        gp.AddBezier(cx, cy + h * 0.48f, cx + w * 0.72f, cy + h * 0.05f, cx + w * 0.45f, cy - h * 0.65f, cx, cy - h * 0.18f);
+        gp.CloseFigure();
+        return gp;
     }
 
     void DrawSnackArc(Graphics g)
@@ -3357,16 +3663,20 @@ class Pet : Form
             case St.Chew:
             case St.Burp:
             case St.Snack:
+            case St.Flip:
                 return actImgs[(tickN / 5) % actImgs.Length];
             case St.SummonGreet:
                 return (waveOverride != null && Elapsed() < 260) ? waveOverride : actImgs[((int)(Elapsed() / 130)) % actImgs.Length];
             case St.Wave:
             case St.Peace:
+            case St.Love:
                 return (waveOverride != null) ? waveOverride : actImgs[(tickN / 5) % actImgs.Length];
             case St.Think:
             case St.Dialog:
             case St.Confirm:
                 return (waveOverride != null) ? waveOverride : idleImg;
+            case St.Dizzy:
+                return (dizzySkipSpin || Elapsed() >= 1050.0) ? idleImg : actImgs[(tickN / 4) % actImgs.Length];
             default:
                 return idleImg;
         }
@@ -3421,9 +3731,12 @@ class Pet : Form
                     case St.Throw: return crs.Get("laugh" + (((tickN / 4) % 6) + 1) + ".png");
                     case St.Rest: return crs.Get("rest.png");
                     case St.Sad:
-                    case St.Cry: return crs.Get("sad.png");
+                    case St.Cry:
+                    case St.Dizzy: return crs.Get("sad.png");
                     case St.Confirm: return crs.Get("point.png");
                     case St.Peace: return crs.Get("peace.png");
+                    case St.Flip: return crs.Get("hold.png");
+                    case St.Love: return crs.Get("wave" + (((tickN / 5) % 4) + 1) + ".png");
                     default: return crs.Get("idle.png");
                 }
             }
@@ -3580,7 +3893,8 @@ class Pet : Form
         float dy = cur.Y - bodyCy;
         double dist = Math.Sqrt(dx * dx + dy * dy);
         if (dist < FROG * 0.60) return false;
-        double speed = 9.5 * sc;
+        double speed = Math.Min(24.0 * sc, Math.Max(15.5 * sc, dist * 0.14));
+        if (speed > dist) speed = dist;
         facingRight = (dx >= 0);
         int nx = x + (int)Math.Round(dx / dist * speed);
         int ny = y + (int)Math.Round(dy / dist * speed);
