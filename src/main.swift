@@ -1804,10 +1804,6 @@ open -a "$APP_PATH" "$@"
         menu.autoenablesItems = false
 
         let isVisible = window?.isVisible ?? true
-        let visItem = NSMenuItem(title: isVisible ? "隐藏到菜单栏" : "显示奶蛙", action: #selector(menuToggleVisible), keyEquivalent: "")
-        visItem.target = self
-        menu.addItem(visItem)
-
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
             st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry || st == .snack)
         let feedItem = NSMenuItem(title: "喂个文件…", action: #selector(menuAskFile), keyEquivalent: "")
@@ -1842,7 +1838,6 @@ open -a "$APP_PATH" "$@"
 
         let statsItem = NSMenuItem(title: formatStatsLabel(), action: nil, keyEquivalent: "")
         statsItem.isEnabled = false
-        menu.addItem(statsItem)
 
         let actSub = NSMenu(title: "动作表演")
         actSub.autoenablesItems = false
@@ -1876,18 +1871,6 @@ open -a "$APP_PATH" "$@"
         actRoot.isEnabled = canInteract
         menu.addItem(actRoot)
 
-        menu.addItem(.separator())
-
-        let strollItem = NSMenuItem(title: "自主散步", action: #selector(menuToggleStroll), keyEquivalent: "")
-        strollItem.target = self
-        strollItem.state = autoStroll ? .on : .off
-        menu.addItem(strollItem)
-
-        let chaseItem = NSMenuItem(title: "逗宠追鼠标", action: #selector(menuToggleChaseMouse), keyEquivalent: "")
-        chaseItem.target = self
-        chaseItem.state = chaseMouseMode ? .on : .off
-        menu.addItem(chaseItem)
-
         let healthSub = NSMenu(title: "健康提醒")
         healthSub.autoenablesItems = false
         let pomoLabel: String
@@ -1911,52 +1894,67 @@ open -a "$APP_PATH" "$@"
         healthRoot.submenu = healthSub
         menu.addItem(healthRoot)
 
+        menu.addItem(statsItem)
+        menu.addItem(.separator())
+
+        let settingsSub = NSMenu(title: "设置")
+        settingsSub.autoenablesItems = false
+
+        let strollItem = NSMenuItem(title: "自主散步", action: #selector(menuToggleStroll), keyEquivalent: "")
+        strollItem.target = self
+        strollItem.state = autoStroll ? .on : .off
+        settingsSub.addItem(strollItem)
+
+        let chaseItem = NSMenuItem(title: "逗宠追鼠标", action: #selector(menuToggleChaseMouse), keyEquivalent: "")
+        chaseItem.target = self
+        chaseItem.state = chaseMouseMode ? .on : .off
+        settingsSub.addItem(chaseItem)
+
         let bubbleItem = NSMenuItem(title: "气泡台词", action: #selector(menuToggleBubbles), keyEquivalent: "")
         bubbleItem.target = self
         bubbleItem.state = bubblesEnabled ? .on : .off
-        menu.addItem(bubbleItem)
+        settingsSub.addItem(bubbleItem)
+
+        settingsSub.addItem(.separator())
 
         let finderItem = NSMenuItem(title: "访达右键召唤删文件", action: #selector(menuToggleFinderService), keyEquivalent: "")
         finderItem.target = self
         finderItem.state = Self.isFinderServiceInstalled() ? .on : .off
-        menu.addItem(finderItem)
+        settingsSub.addItem(finderItem)
 
         let runAwayItem = NSMenuItem(title: "吃完跑走隐藏", action: #selector(menuToggleRunAway), keyEquivalent: "")
         runAwayItem.target = self
         runAwayItem.state = runAwayAfterEat ? .on : .off
-        menu.addItem(runAwayItem)
+        settingsSub.addItem(runAwayItem)
 
         let autoItem = NSMenuItem(title: "吃完飞走退出", action: #selector(menuToggleAutoThrow), keyEquivalent: "")
         autoItem.target = self
         autoItem.state = autoThrowAfterEat ? .on : .off
-        menu.addItem(autoItem)
+        settingsSub.addItem(autoItem)
 
-        menu.addItem(.separator())
+        settingsSub.addItem(.separator())
 
         let fsItem = NSMenuItem(title: "全屏自动隐藏", action: #selector(menuToggleFullscreenHide), keyEquivalent: "")
         fsItem.target = self
         fsItem.state = autoHideFullscreen ? .on : .off
-        menu.addItem(fsItem)
+        settingsSub.addItem(fsItem)
 
         let muteItem = NSMenuItem(title: "音效静音", action: #selector(menuToggleMute), keyEquivalent: "")
         muteItem.target = self
         muteItem.state = soundMuted ? .on : .off
-        menu.addItem(muteItem)
+        settingsSub.addItem(muteItem)
 
         let topItem = NSMenuItem(title: "始终置顶", action: #selector(menuToggleAlwaysOnTop), keyEquivalent: "")
         topItem.target = self
         topItem.state = alwaysOnTop ? .on : .off
-        menu.addItem(topItem)
+        settingsSub.addItem(topItem)
 
         let loginItem = NSMenuItem(title: "开机自启", action: #selector(menuToggleLaunchAtLogin), keyEquivalent: "")
         loginItem.target = self
         loginItem.state = Self.isLaunchAtLoginEnabled() ? .on : .off
-        menu.addItem(loginItem)
+        settingsSub.addItem(loginItem)
 
-        let resetItem = NSMenuItem(title: "归位右下角", action: #selector(menuResetPosition), keyEquivalent: "")
-        resetItem.target = self
-        resetItem.isEnabled = (st != .throwOut && st != .deleting)
-        menu.addItem(resetItem)
+        settingsSub.addItem(.separator())
 
         let sizeSubmenu = NSMenu(title: "大小")
         sizeSubmenu.autoenablesItems = false
@@ -1969,14 +1967,25 @@ open -a "$APP_PATH" "$@"
         }
         let sizeRoot = NSMenuItem(title: "调整大小", action: nil, keyEquivalent: "")
         sizeRoot.submenu = sizeSubmenu
-        menu.addItem(sizeRoot)
+        settingsSub.addItem(sizeRoot)
+
+        let resetItem = NSMenuItem(title: "归位右下角", action: #selector(menuResetPosition), keyEquivalent: "")
+        resetItem.target = self
+        resetItem.isEnabled = (st != .throwOut && st != .deleting)
+        settingsSub.addItem(resetItem)
 
         let throwItem = NSMenuItem(title: "旋转飞走！", action: #selector(menuThrowNow), keyEquivalent: "")
         throwItem.target = self
         throwItem.isEnabled = (st != .throwOut && st != .deleting)
-        menu.addItem(throwItem)
+        settingsSub.addItem(throwItem)
 
-        menu.addItem(.separator())
+        let settingsRoot = NSMenuItem(title: "设置", action: nil, keyEquivalent: "")
+        settingsRoot.submenu = settingsSub
+        menu.addItem(settingsRoot)
+
+        let visItem = NSMenuItem(title: isVisible ? "隐藏到菜单栏" : "显示奶蛙", action: #selector(menuToggleVisible), keyEquivalent: "")
+        visItem.target = self
+        menu.addItem(visItem)
 
         let quitItem = NSMenuItem(title: "退出", action: #selector(menuQuit), keyEquivalent: "")
         quitItem.target = self

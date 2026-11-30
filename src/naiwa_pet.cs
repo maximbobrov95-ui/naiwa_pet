@@ -2268,21 +2268,6 @@ class Pet : Form
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Closed += delegate { BeginInvoke((Action)delegate { menu.Dispose(); }); };
 
-        ToolStripMenuItem visItem = new ToolStripMenuItem(Visible ? "隐藏到托盘" : "显示奶蛙");
-        visItem.Click += delegate
-        {
-            if (Visible)
-            {
-                userHidden = true;
-                Visible = false;
-            }
-            else
-            {
-                ShowFromTray();
-            }
-        };
-        menu.Items.Add(visItem);
-
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
             st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry || st == St.Snack);
 
@@ -2323,7 +2308,6 @@ class Pet : Form
 
         ToolStripMenuItem statsItem = new ToolStripMenuItem(FormatStatsLabel());
         statsItem.Enabled = false;
-        menu.Items.Add(statsItem);
 
         ToolStripMenuItem actRoot = new ToolStripMenuItem("动作表演");
         actRoot.Enabled = canInteract;
@@ -2385,30 +2369,6 @@ class Pet : Form
         actRoot.DropDownItems.Add(actIdle);
         menu.Items.Add(actRoot);
 
-        menu.Items.Add(new ToolStripSeparator());
-
-        ToolStripMenuItem strollItem = new ToolStripMenuItem("自主散步");
-        strollItem.Checked = autoStroll;
-        strollItem.Click += delegate
-        {
-            autoStroll = !autoStroll;
-            if (!autoStroll) strollStepsLeft = 0;
-            SaveSettings();
-            if (st == St.Idle && Visible) ShowTempBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", 2000);
-        };
-        menu.Items.Add(strollItem);
-
-        ToolStripMenuItem chaseItem = new ToolStripMenuItem("逗宠追鼠标");
-        chaseItem.Checked = chaseMouseMode;
-        chaseItem.Click += delegate
-        {
-            chaseMouseMode = !chaseMouseMode;
-            SaveSettings();
-            if (st == St.Idle && Visible)
-                ShowTempBubble(chaseMouseMode ? "抓到了！我要满屏幕追你的鼠标啦～" : "追累了～切回佛系散步模式！", 2200);
-        };
-        menu.Items.Add(chaseItem);
-
         ToolStripMenuItem healthRoot = new ToolStripMenuItem("健康提醒");
         string pomoLabel = (pomodoroEndMs > 0)
             ? ("取消番茄钟（剩" + Math.Max(1, (int)Math.Ceiling((pomodoroEndMs - clock.ElapsedMilliseconds) / 60000.0)) + "分）")
@@ -2444,6 +2404,33 @@ class Pet : Form
         healthRoot.DropDownItems.Add(waterItem);
         menu.Items.Add(healthRoot);
 
+        menu.Items.Add(statsItem);
+        menu.Items.Add(new ToolStripSeparator());
+
+        ToolStripMenuItem settingsRoot = new ToolStripMenuItem("设置");
+
+        ToolStripMenuItem strollItem = new ToolStripMenuItem("自主散步");
+        strollItem.Checked = autoStroll;
+        strollItem.Click += delegate
+        {
+            autoStroll = !autoStroll;
+            if (!autoStroll) strollStepsLeft = 0;
+            SaveSettings();
+            if (st == St.Idle && Visible) ShowTempBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", 2000);
+        };
+        settingsRoot.DropDownItems.Add(strollItem);
+
+        ToolStripMenuItem chaseItem = new ToolStripMenuItem("逗宠追鼠标");
+        chaseItem.Checked = chaseMouseMode;
+        chaseItem.Click += delegate
+        {
+            chaseMouseMode = !chaseMouseMode;
+            SaveSettings();
+            if (st == St.Idle && Visible)
+                ShowTempBubble(chaseMouseMode ? "抓到了！我要满屏幕追你的鼠标啦～" : "追累了～切回佛系散步模式！", 2200);
+        };
+        settingsRoot.DropDownItems.Add(chaseItem);
+
         ToolStripMenuItem bubbleItem = new ToolStripMenuItem("气泡台词");
         bubbleItem.Checked = bubblesEnabled;
         bubbleItem.Click += delegate
@@ -2455,7 +2442,9 @@ class Pet : Form
             if (bubblesEnabled && st == St.Idle && Visible)
                 ShowTempBubble("气泡台词已开启～", 1800, true);
         };
-        menu.Items.Add(bubbleItem);
+        settingsRoot.DropDownItems.Add(bubbleItem);
+
+        settingsRoot.DropDownItems.Add(new ToolStripSeparator());
 
         bool shellOn = IsExplorerContextMenuInstalled();
         ToolStripMenuItem shellItem = new ToolStripMenuItem("右键召唤删文件");
@@ -2467,7 +2456,7 @@ class Pet : Form
             if (st == St.Idle && Visible)
                 ShowTempBubble(next ? "已开启！右键任意文件可选「召唤奶蛙删掉文件」～" : "已移除右键文件菜单", 2400);
         };
-        menu.Items.Add(shellItem);
+        settingsRoot.DropDownItems.Add(shellItem);
 
         ToolStripMenuItem runAwayItem = new ToolStripMenuItem("吃完跑走隐藏");
         runAwayItem.Checked = runAwayAfterEat;
@@ -2479,7 +2468,7 @@ class Pet : Form
             if (st == St.Idle && Visible)
                 ShowTempBubble(runAwayAfterEat ? "好嘞～下次吃完哒哒跑出屏幕！" : "好嘞～吃完会留在桌面陪你！", 2200);
         };
-        menu.Items.Add(runAwayItem);
+        settingsRoot.DropDownItems.Add(runAwayItem);
 
         ToolStripMenuItem autoItem = new ToolStripMenuItem("吃完飞走退出");
         autoItem.Checked = autoThrowAfterEat;
@@ -2491,9 +2480,9 @@ class Pet : Form
             if (st == St.Idle && Visible)
                 ShowTempBubble(autoThrowAfterEat ? "好嘞～下次吃完就旋转飞走！" : "好嘞～已取消飞走退出！", 2000);
         };
-        menu.Items.Add(autoItem);
+        settingsRoot.DropDownItems.Add(autoItem);
 
-        menu.Items.Add(new ToolStripSeparator());
+        settingsRoot.DropDownItems.Add(new ToolStripSeparator());
 
         ToolStripMenuItem fsItem = new ToolStripMenuItem("全屏自动隐藏");
         fsItem.Checked = autoHideFullscreen;
@@ -2502,7 +2491,7 @@ class Pet : Form
             autoHideFullscreen = !autoHideFullscreen;
             SaveSettings();
         };
-        menu.Items.Add(fsItem);
+        settingsRoot.DropDownItems.Add(fsItem);
 
         ToolStripMenuItem muteItem = new ToolStripMenuItem("音效静音");
         muteItem.Checked = soundMuted;
@@ -2513,7 +2502,7 @@ class Pet : Form
             if (st == St.Idle && Visible)
                 ShowTempBubble(soundMuted ? "已静音，我悄悄陪你～" : "音效已恢复！", 1800);
         };
-        menu.Items.Add(muteItem);
+        settingsRoot.DropDownItems.Add(muteItem);
 
         ToolStripMenuItem topItem = new ToolStripMenuItem("始终置顶");
         topItem.Checked = alwaysOnTop;
@@ -2523,7 +2512,7 @@ class Pet : Form
             TopMost = alwaysOnTop;
             SaveSettings();
         };
-        menu.Items.Add(topItem);
+        settingsRoot.DropDownItems.Add(topItem);
 
         bool loginOn = IsLaunchAtLoginEnabled();
         ToolStripMenuItem loginItem = new ToolStripMenuItem("开机自启");
@@ -2534,18 +2523,20 @@ class Pet : Form
             if (st == St.Idle && Visible)
                 ShowTempBubble(!loginOn ? "已开启开机自启！" : "已取消开机自启", 1800);
         };
-        menu.Items.Add(loginItem);
+        settingsRoot.DropDownItems.Add(loginItem);
 
-        ToolStripMenuItem resetItem = new ToolStripMenuItem("归位右下角");
-        resetItem.Enabled = (st != St.Throw && st != St.Deleting);
-        resetItem.Click += delegate { ResetToBottomRight(); };
-        menu.Items.Add(resetItem);
+        settingsRoot.DropDownItems.Add(new ToolStripSeparator());
 
         ToolStripMenuItem sizeRoot = new ToolStripMenuItem("调整大小");
         AddSizeItem(sizeRoot, "小 (0.75x)", 0.75f);
         AddSizeItem(sizeRoot, "中 (1.0x)", 1.0f);
         AddSizeItem(sizeRoot, "大 (1.25x)", 1.25f);
-        menu.Items.Add(sizeRoot);
+        settingsRoot.DropDownItems.Add(sizeRoot);
+
+        ToolStripMenuItem resetItem = new ToolStripMenuItem("归位右下角");
+        resetItem.Enabled = (st != St.Throw && st != St.Deleting);
+        resetItem.Click += delegate { ResetToBottomRight(); };
+        settingsRoot.DropDownItems.Add(resetItem);
 
         ToolStripMenuItem throwItem = new ToolStripMenuItem("旋转飞走！");
         throwItem.Enabled = (st != St.Throw && st != St.Deleting);
@@ -2554,13 +2545,28 @@ class Pet : Form
             if (st != St.Throw && st != St.Deleting)
             {
                 ShowFromTray();
-                Play(sdLaugh);
+                PlayRoleLaugh();
                 GoThrow();
             }
         };
-        menu.Items.Add(throwItem);
+        settingsRoot.DropDownItems.Add(throwItem);
 
-        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(settingsRoot);
+
+        ToolStripMenuItem visItem = new ToolStripMenuItem(Visible ? "隐藏到托盘" : "显示奶蛙");
+        visItem.Click += delegate
+        {
+            if (Visible)
+            {
+                userHidden = true;
+                Visible = false;
+            }
+            else
+            {
+                ShowFromTray();
+            }
+        };
+        menu.Items.Add(visItem);
 
         ToolStripMenuItem quitItem = new ToolStripMenuItem("退出");
         quitItem.Click += delegate
