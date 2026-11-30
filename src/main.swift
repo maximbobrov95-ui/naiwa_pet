@@ -23,6 +23,8 @@ enum PetState {
     case wave
     case clap
     case dance
+    case raccoonDance
+    case jntmDance
     case think
     case peace
     case dropFall
@@ -74,11 +76,12 @@ final class PetView: NSView {
     static let colorBubbleBorder = NSColor(srgbRed: 230.0 / 255.0, green: 168.0 / 255.0, blue: 58.0 / 255.0, alpha: 1.0)
 
     private static let idleLines = [
-        "在看啥呢？盯——",
-        "有废文件记得喂我哦～",
-        "摸摸头会招手，戳肚子会笑！",
-        "今天也要元气满满呀！",
-        "饿了…桌面太干净了…"
+        "在看啥呢？盯——（抱胸审视）",
+        "桌面这么乱，不考虑喂我几个文件吗？",
+        "摸头随机比耶，戳肚狂笑，甩飞会哭哦～",
+        "我警告你，再摸鱼我就要斜眼盯你了！",
+        "肚子好饿…有没有不要的 PPT 或废截图？",
+        "练习时长两年半，就等你喂个垃圾文件～"
     ]
 
     private var imgIdle: NSImage!
@@ -103,6 +106,8 @@ final class PetView: NSView {
     private var imgClaps: [NSImage] = []
     private var imgThinks: [NSImage] = []
     private var imgDances: [NSImage] = []
+    private var imgRaccoons: [NSImage] = []
+    private var imgJntms: [NSImage] = []
     private var idleBitmapRep: NSBitmapImageRep?
 
     private var sdBaji: NSSound?
@@ -294,6 +299,8 @@ final class PetView: NSView {
         imgClaps = (1...4).map { loadOptionalImage("clap\($0)", ext: "png", fallback: imgLookFront) }
         imgThinks = (1...4).map { loadOptionalImage("think\($0)", ext: "png", fallback: imgLookFront) }
         imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
+        imgRaccoons = (1...4).map { i in loadOptionalImage("raccoon\(i)", ext: "png", fallback: imgDances[i % 6]) }
+        imgJntms = (1...4).map { i in loadOptionalImage("jntm\(i)", ext: "png", fallback: imgDances[i % 6]) }
 
         if let tiff = imgIdle.tiffRepresentation {
             idleBitmapRep = NSBitmapImageRep(data: tiff)
@@ -587,7 +594,7 @@ open -a "$APP_PATH" "$@"
         } else if let warn = startupWarning {
             showTemporaryBubble(warn, durationMs: 2600, force: true)
         } else {
-            showTemporaryBubble("点我 Q 弹 / 摸头戳肚各有惊喜\n双击、拖文件或右键快捷操作召唤我～", durationMs: 4000, force: true)
+            showTemporaryBubble("本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键还可看我跳舞！", durationMs: 4200, force: true)
         }
     }
 
@@ -692,7 +699,7 @@ open -a "$APP_PATH" "$@"
         }
         if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
             bubbleClearTick = -1
-            if st == .idle || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
+            if st == .idle || st == .rest || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
                 bubbleText = ""
                 needsDisplay = true
             }
@@ -751,7 +758,7 @@ open -a "$APP_PATH" "$@"
                         lookMode = 1
                         stareEndTick = tickN + 75
                         if bubblesEnabled && Int.random(in: 0..<3) == 0 {
-                            showTemporaryBubble("盯——", durationMs: 1800)
+                            showTemporaryBubble(Bool.random() ? "盯——（灵魂审视中）" : "抓到了！你在摸鱼对不对？", durationMs: 1800)
                         }
                     }
                     redraw = true
@@ -780,13 +787,15 @@ open -a "$APP_PATH" "$@"
                 if tickN % 2 == 0 { redraw = true }
             }
 
-        case .rest, .wave, .clap, .dance, .think, .peace:
+        case .rest, .wave, .clap, .dance, .raccoonDance, .jntmDance, .think, .peace:
             if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
             if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
             if st == .dance && elapsedMs() > 4200 { returnToIdleWithStare(); return }
+            if st == .raccoonDance && elapsedMs() > 5200 { returnToIdleWithStare(); return }
+            if st == .jntmDance && elapsedMs() > 5200 { returnToIdleWithStare(); return }
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
-            if tickN % 2 == 0 { redraw = true }
+            if st == .rest || tickN % 2 == 0 { redraw = true }
 
         case .cry:
             if elapsedMs() > 2300 {
@@ -870,7 +879,7 @@ open -a "$APP_PATH" "$@"
                     targetIcon = nil
                     returnToIdleWithStare()
                     if laughFromEating {
-                        showTemporaryBubble("嗝～真香！\n还可以继续喂我哦～", durationMs: 2400)
+                        showTemporaryBubble("嗝～八分饱！\n还有什么冤大头文件尽管上！", durationMs: 2500)
                     }
                 }
                 return
@@ -1186,7 +1195,7 @@ open -a "$APP_PATH" "$@"
             springVel = 0.45
             setState(.cry)
             playSound(sdCry)
-            showTemporaryBubble(Bool.random() ? "呜呜呜摔疼了…" : "轻点扔嘛！屁股都要摔扁啦！", durationMs: 2200, force: true)
+            showTemporaryBubble(Bool.random() ? "呜呜呜摔疼了…打工蛙也是有尊严的！" : "轻点扔嘛！屁股都要摔成八瓣了！", durationMs: 2200, force: true)
             needsDisplay = true
             return
         }
@@ -1247,7 +1256,7 @@ open -a "$APP_PATH" "$@"
         stareEndTick = tickN + 60
         springPos = -0.07
         springVel = 0.34
-        showTemporaryBubble("归位啦！随时准备干饭～", durationMs: 2000)
+        showTemporaryBubble("咻——闪现归位！随时准备干饭～", durationMs: 2000)
     }
 
     // MARK: - 拖放文件支持
@@ -1299,6 +1308,12 @@ open -a "$APP_PATH" "$@"
         case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]; isFlippedX = false
         case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]; isFlippedX = false
         case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]; isFlippedX = false
+        case .raccoonDance:
+            let seq = [0, 1, 2, 1, 0, 1, 2, 3]
+            targetImg = imgRaccoons[seq[(tickN / 7) % seq.count]]; isFlippedX = false
+        case .jntmDance:
+            let seq = [0, 1, 0, 1, 2, 2, 3, 3]
+            targetImg = imgJntms[seq[(tickN / 6) % seq.count]]; isFlippedX = false
         case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]; isFlippedX = false
         case .peace: targetImg = imgPeace; isFlippedX = false
         default: return true
@@ -1320,7 +1335,7 @@ open -a "$APP_PATH" "$@"
 
     private func canAcceptDropNow() -> Bool {
         return st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry
+            st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -1404,7 +1419,7 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
+            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
                 setState(.idle)
             }
         }
@@ -1486,7 +1501,7 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
+        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry {
             setState(.idle)
             clearBubbleImmediate()
             springPos = 0.07
@@ -1562,19 +1577,19 @@ open -a "$APP_PATH" "$@"
         if ry < 0.34 {
             if Int.random(in: 0..<3) == 0 {
                 startPeace(quiet: true)
-                showTemporaryBubble("耶～略略略！摸头拍照啦～", durationMs: 1800)
+                showTemporaryBubble("耶～略略略！打不着我吧～", durationMs: 1800)
             } else {
                 startWave(quiet: true)
-                let headMsgs = ["嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手"]
+                let headMsgs = ["嘿嘿～摸头长高高还是会变秃？", "再摸要收你摸头费了嗷～", "舒服～赏你个比心挥手！"]
                 showTemporaryBubble(headMsgs[Int.random(in: 0..<headMsgs.count)], durationMs: 1600)
             }
         } else if ry < 0.72 {
-            let bellyMsgs = ["哈哈别戳我肚肚！", "好痒呀别闹～", "Q 弹小肚皮！"]
+            let bellyMsgs = ["哈哈别戳！八块腹肌都要笑散架了！", "好痒别闹～再戳给你来一记铁山靠！", "Q 弹小肚皮，手感还可以吧～"]
             goLaugh(fromEating: false, shortOnly: true)
-            showTemporaryBubble(bellyMsgs[Int.random(in: 0..<bellyMsgs.count)], durationMs: 1400)
+            showTemporaryBubble(bellyMsgs[Int.random(in: 0..<bellyMsgs.count)], durationMs: 1500)
         } else {
             startClap(quiet: true)
-            let footMsgs = ["给你鼓鼓掌！", "啪唧啪唧～今天也很棒！", "脚脚都要被你点痒啦"]
+            let footMsgs = ["给你鼓鼓掌！今天也是摸鱼大师～", "啪唧啪唧～五星好评！", "脚脚都要被你点出节奏啦～"]
             showTemporaryBubble(footMsgs[Int.random(in: 0..<footMsgs.count)], durationMs: 1600)
         }
     }
@@ -1596,7 +1611,29 @@ open -a "$APP_PATH" "$@"
     private func startDance() {
         strollStepsLeft = 0
         setState(.dance)
-        showTemporaryBubble("看我跳支魔性小舞～♪", durationMs: 3600)
+        showTemporaryBubble("看我跳支魔性广场舞～♪", durationMs: 3600)
+        needsDisplay = true
+    }
+
+    private func startRaccoonDance() {
+        strollStepsLeft = 0
+        setState(.raccoonDance)
+        let msgs = [
+            "我真的特别爱你～♪ 小浣熊摇起来！",
+            "小浣熊上线！摇起来根本停不下来～♥"
+        ]
+        showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 4400)
+        needsDisplay = true
+    }
+
+    private func startJntmDance() {
+        strollStepsLeft = 0
+        setState(.jntmDance)
+        let msgs = [
+            "练习时长两年半！鸡你太美～♪",
+            "全民制作人们大家好～看本蛙铁山靠！"
+        ]
+        showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 4400)
         needsDisplay = true
     }
 
@@ -1604,7 +1641,7 @@ open -a "$APP_PATH" "$@"
         strollStepsLeft = 0
         setState(.think)
         if !quiet {
-            let msgs = ["嗯…今天吃点啥废文件呢？", "让我想想…是不是该清理桌面了？"]
+            let msgs = ["嗯…先删哪个文件夹能假装很努力？", "让我用仅有的一颗脑仁思考一下…"]
             showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 2400)
         }
         needsDisplay = true
@@ -1616,7 +1653,7 @@ open -a "$APP_PATH" "$@"
         springPos = 0.06
         springVel = -0.28
         if !quiet {
-            let msgs = ["耶～略略略！", "剪刀手！快帮我拍张照～"]
+            let msgs = ["耶～略略略！打不着我吧～", "剪刀手上线！本蛙今天可不可爱？"]
             showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 2200)
         }
         needsDisplay = true
@@ -1632,7 +1669,7 @@ open -a "$APP_PATH" "$@"
         menu.addItem(visItem)
 
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry)
+            st == .wave || st == .clap || st == .dance || st == .raccoonDance || st == .jntmDance || st == .think || st == .peace || st == .cry)
         let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
@@ -1641,7 +1678,9 @@ open -a "$APP_PATH" "$@"
         let actSub = NSMenu(title: "动作表演")
         actSub.autoenablesItems = false
         for (title, sel) in [
-            ("跳舞表演", #selector(menuDanceNow)),
+            ("招牌魔性舞蹈", #selector(menuDanceNow)),
+            ("小浣熊摇（我真的特别爱你）", #selector(menuRaccoonDanceNow)),
+            ("鸡你太美（铁山靠）", #selector(menuJntmDanceNow)),
             ("挥手打招呼", #selector(menuWaveNow)),
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
@@ -1656,7 +1695,7 @@ open -a "$APP_PATH" "$@"
         }
         actSub.addItem(.separator())
         for (title, sel) in [
-            ("躺平休息", #selector(menuRestPose)),
+            ("躺平休息（Zzz）", #selector(menuRestPose)),
             ("右贴边探头", #selector(menuPeekPose)),
             ("恢复站立", #selector(menuIdlePose))
         ] {
@@ -1773,6 +1812,8 @@ open -a "$APP_PATH" "$@"
     }
 
     @objc private func menuDanceNow() { showFromStatusBar(); startDance() }
+    @objc private func menuRaccoonDanceNow() { showFromStatusBar(); startRaccoonDance() }
+    @objc private func menuJntmDanceNow() { showFromStatusBar(); startJntmDance() }
     @objc private func menuWaveNow() { showFromStatusBar(); startWave(quiet: false) }
     @objc private func menuClapNow() { showFromStatusBar(); startClap(quiet: false) }
     @objc private func menuThinkNow() { showFromStatusBar(); startThink(quiet: false) }
@@ -1794,8 +1835,8 @@ open -a "$APP_PATH" "$@"
     @objc private func menuRestPose() {
         showFromStatusBar()
         strollStepsLeft = 0
-        clearBubbleImmediate()
         setState(.rest)
+        showTemporaryBubble("困了困了…本蛙先躺平充会儿电，有活再喊我～", durationMs: 2200, force: true)
         needsDisplay = true
     }
 
@@ -1921,7 +1962,7 @@ open -a "$APP_PATH" "$@"
         confirmTitle = ""
         confirmSubtitle = ""
         bubbleClearTick = -1
-        bubbleText = "你想让我吃掉什么呀？\n挑一个倒霉鬼给我～"
+        bubbleText = "说吧，今天要把哪个\n倒霉文件送进我嘴里？"
         setState(.dialog)
         needsDisplay = true
         later(520) { [weak self] in
@@ -1950,7 +1991,7 @@ open -a "$APP_PATH" "$@"
         }
 
         setState(.sad)
-        bubbleText = "那好吧…委屈巴巴…"
+        bubbleText = "逗我玩呢？白张嘴了…委屈巴巴…"
         needsDisplay = true
     }
 
@@ -2003,7 +2044,7 @@ open -a "$APP_PATH" "$@"
         confirmTitle = ""
         confirmSubtitle = ""
         setState(.sad)
-        bubbleText = "哼…那我也不吃了…"
+        bubbleText = "切～不吃就不吃，本蛙才不稀罕…才怪！"
         needsDisplay = true
     }
 
@@ -2011,7 +2052,7 @@ open -a "$APP_PATH" "$@"
         btnRects.removeAll()
         confirmTitle = ""
         confirmSubtitle = ""
-        bubbleText = "啊——张嘴！"
+        bubbleText = "啊——真香警告！张嘴！"
         setState(.eat)
         playSound(sdSlurp)
         needsDisplay = true
@@ -2057,7 +2098,7 @@ open -a "$APP_PATH" "$@"
                     }
                     self.setState(.chew)
                     self.chewN = 0
-                    self.bubbleText = "吧唧…吧唧…吧唧…"
+                    self.bubbleText = "吧唧…吧唧…有点塞牙但真香…"
                     self.playSound(self.sdBaji)
                     self.needsDisplay = true
                 }
@@ -2068,7 +2109,7 @@ open -a "$APP_PATH" "$@"
     private func goBurp() {
         targetIcon = nil
         setState(.burp)
-        bubbleText = "嗝～"
+        bubbleText = "嗝——差点噎着！"
         springPos = -0.09
         springVel = 0.36
         playSound(sdBurp)
@@ -2083,7 +2124,7 @@ open -a "$APP_PATH" "$@"
         confirmTitle = ""
         confirmSubtitle = ""
         if !shortOnly {
-            bubbleText = fromEating ? "嗝～真香！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！"
+            bubbleText = fromEating ? "嗝～爽歪歪！已安全送进回收站！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！笑死本蛙了！"
         }
         playSound(sdLaugh)
         needsDisplay = true
@@ -2201,6 +2242,20 @@ open -a "$APP_PATH" "$@"
                 img = imgDances[(tickN / 4) % imgDances.count]
                 let phase = sin(CGFloat(elapsedMs()) * 0.018)
                 offsetY = -abs(phase) * 5.0 * sizeScale
+            case .raccoonDance:
+                let seq = [0, 1, 2, 1, 0, 1, 2, 3]
+                img = imgRaccoons[seq[(tickN / 7) % seq.count]]
+                let el = elapsedMs()
+                let phase = sin(CGFloat(el) * 0.019)
+                offsetY = -abs(phase) * 7.0 * sizeScale
+                deg = sin(CGFloat(el) * 0.010) * 5.5
+            case .jntmDance:
+                let seq = [0, 1, 0, 1, 2, 2, 3, 3]
+                img = imgJntms[seq[(tickN / 6) % seq.count]]
+                let el = elapsedMs()
+                let phase = sin(CGFloat(el) * 0.021)
+                offsetY = -abs(phase) * 8.0 * sizeScale
+                deg = sin(CGFloat(el) * 0.015) * 4.0
             case .think:
                 img = imgThinks[(tickN / 9) % imgThinks.count]
             case .peace:
@@ -2326,6 +2381,64 @@ open -a "$APP_PATH" "$@"
             let dst = NSRect(x: -drawW / 2.0, y: -drawH / 2.0, width: drawW, height: drawH)
             drawBodyAndEyes(dst, flipX)
             NSGraphicsContext.restoreGraphicsState()
+        }
+
+        if st == .rest {
+            drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
+        } else if st == .raccoonDance {
+            drawDanceAccents(cx: anchorX, topY: anchorY - drawH, basketballMode: false)
+        } else if st == .jntmDance {
+            drawDanceAccents(cx: anchorX, topY: anchorY - drawH, basketballMode: true)
+        }
+    }
+
+    private func drawSleepZzz(sx: CGFloat, sy: CGFloat) {
+        let s = max(0.85, sizeScale)
+        let chars = ["Z", "z", "Z"]
+        for i in 0..<3 {
+            let rawP = CGFloat(tickN) * 0.022 + CGFloat(i) * 0.333
+            let p = rawP - floor(rawP)
+            let px = sx + CGFloat(i) * 9.0 * s + sin(p * 6.283 + CGFloat(i)) * 7.0 * s
+            let py = sy - p * 56.0 * s
+            let alpha: CGFloat
+            if p < 0.2 { alpha = (p / 0.2) * 0.94 }
+            else if p > 0.72 { alpha = ((1.0 - p) / 0.28) * 0.94 }
+            else { alpha = 0.94 }
+            if alpha < 0.05 { continue }
+            let fontSize = (14.0 + 10.0 * p) * s
+            let font = NSFont.boldSystemFont(ofSize: fontSize)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: NSColor(srgbRed: 240.0 / 255.0, green: 152.0 / 255.0, blue: 34.0 / 255.0, alpha: alpha),
+                .strokeColor: NSColor.white.withAlphaComponent(alpha),
+                .strokeWidth: -4.5
+            ]
+            (chars[i] as NSString).draw(at: NSPoint(x: px, y: py), withAttributes: attrs)
+        }
+    }
+
+    private func drawDanceAccents(cx: CGFloat, topY: CGFloat, basketballMode: Bool) {
+        let s = max(0.85, sizeScale)
+        for i in 0..<3 {
+            let rawP = CGFloat(tickN) * 0.032 + CGFloat(i) * 0.333
+            let p = rawP - floor(rawP)
+            let side: CGFloat = (i == 1) ? 0.0 : ((i == 0) ? -1.0 : 1.0)
+            let px = cx + side * 58.0 * sizeScale + sin(p * 6.283 + CGFloat(i) * 2.0) * 10.0 * s
+            let py = topY + 24.0 * s - p * 42.0 * s
+            let alpha = sin(p * .pi) * 0.96
+            if alpha < 0.06 { continue }
+            let sym = basketballMode ? (i == 1 ? "🏀" : "♪") : (i % 2 == 0 ? "♪" : "♥")
+            let fgColor = (!basketballMode && i % 2 == 1)
+                ? NSColor(srgbRed: 242.0 / 255.0, green: 92.0 / 255.0, blue: 128.0 / 255.0, alpha: alpha)
+                : NSColor(srgbRed: 240.0 / 255.0, green: 158.0 / 255.0, blue: 42.0 / 255.0, alpha: alpha)
+            let font = NSFont.boldSystemFont(ofSize: (16.0 + 4.0 * p) * s)
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: fgColor,
+                .strokeColor: NSColor.white.withAlphaComponent(alpha),
+                .strokeWidth: -3.5
+            ]
+            (sym as NSString).draw(at: NSPoint(x: px - 8.0 * s, y: py - 8.0 * s), withAttributes: attrs)
         }
     }
 

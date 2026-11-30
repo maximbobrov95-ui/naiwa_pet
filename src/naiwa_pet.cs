@@ -301,7 +301,7 @@ static class Nat
 enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
-    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry
+    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, RaccoonDance, JntmDance, Think, Peace, DropFall, Cry
 }
 
 class Pet : Form
@@ -343,6 +343,8 @@ class Pet : Form
     Bitmap[] imgClaps = new Bitmap[4];
     Bitmap[] imgThinks = new Bitmap[4];
     Bitmap[] imgDances = new Bitmap[6];
+    Bitmap[] imgRaccoons = new Bitmap[4];
+    Bitmap[] imgJntms = new Bitmap[4];
     SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp;
     Font fTitle, fBody, fSub, fBtn;
     StringFormat centerFmt;
@@ -425,11 +427,12 @@ class Pet : Form
     string queuedSummonPath = null;
 
     static readonly string[] IdleLines = new string[] {
-        "在看啥呢？盯——",
-        "有废文件记得喂我哦～",
-        "摸摸头会招手，戳肚子会笑！",
-        "今天也要元气满满呀！",
-        "饿了…桌面太干净了…"
+        "在看啥呢？盯——（抱胸审视）",
+        "桌面这么乱，不考虑喂我几个文件吗？",
+        "摸头随机比耶，戳肚狂笑，甩飞会哭哦～",
+        "我警告你，再摸鱼我就要斜眼盯你了！",
+        "肚子好饿…有没有不要的 PPT 或废截图？",
+        "练习时长两年半，就等你喂个垃圾文件～"
     };
 
     public Pet(string[] args)
@@ -489,6 +492,10 @@ class Pet : Form
             imgThinks[i] = LoadOptionalImg("think" + (i + 1) + ".png", imgLookFront);
         for (int i = 0; i < 6; i++)
             imgDances[i] = LoadOptionalImg("dance" + (i + 1) + ".png", imgLaughs[i % 6]);
+        for (int i = 0; i < 4; i++)
+            imgRaccoons[i] = LoadOptionalImg("raccoon" + (i + 1) + ".png", imgDances[i % 6]);
+        for (int i = 0; i < 4; i++)
+            imgJntms[i] = LoadOptionalImg("jntm" + (i + 1) + ".png", imgDances[i % 6]);
 
         RebuildFonts();
 
@@ -582,6 +589,8 @@ class Pet : Form
             DisposeBmpArray(imgClaps);
             DisposeBmpArray(imgThinks);
             DisposeBmpArray(imgDances);
+            DisposeBmpArray(imgRaccoons);
+            DisposeBmpArray(imgJntms);
 
             DisposeSnd(ref sdBaji);
             DisposeSnd(ref sdGulp);
@@ -1056,7 +1065,7 @@ class Pet : Form
                 string full = TryResolveFullPath(dropped);
                 if (full != null && Nat.GetFileIdentity(full).Valid)
                 {
-                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
+                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
                         SetState(St.Idle);
                     if (st == St.Idle)
                     {
@@ -1129,7 +1138,7 @@ class Pet : Form
         }
         else
         {
-            ShowTempBubble("点我 Q 弹 / 摸头戳肚各有惊喜\n双击、拖文件或右键文件召唤我～", 4000, true);
+            ShowTempBubble("本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键还可看我跳舞！", 4200, true);
         }
     }
 
@@ -1183,7 +1192,7 @@ class Pet : Form
         if (bubbleClearTick >= 0 && tickN >= bubbleClearTick)
         {
             bubbleClearTick = -1;
-            if (st == St.Idle || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
+            if (st == St.Idle || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
             {
                 bubbleText = "";
                 Render();
@@ -1254,7 +1263,7 @@ class Pet : Form
                             lookMode = 1;
                             stareEndTick = tickN + 75;
                             if (bubblesEnabled && rng.Next(3) == 0)
-                                ShowTempBubble("盯——", 1800);
+                                ShowTempBubble(rng.Next(2) == 0 ? "盯——（灵魂审视中）" : "抓到了！你在摸鱼对不对？", 1800);
                         }
                         redraw = true;
                     }
@@ -1299,14 +1308,18 @@ class Pet : Form
             case St.Wave:
             case St.Clap:
             case St.Dance:
+            case St.RaccoonDance:
+            case St.JntmDance:
             case St.Think:
             case St.Peace:
                 if (st == St.Wave && Elapsed() > 1600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Clap && Elapsed() > 1700) { ReturnToIdleWithStare(); return; }
                 if (st == St.Dance && Elapsed() > 4200) { ReturnToIdleWithStare(); return; }
+                if (st == St.RaccoonDance && Elapsed() > 5200) { ReturnToIdleWithStare(); return; }
+                if (st == St.JntmDance && Elapsed() > 5200) { ReturnToIdleWithStare(); return; }
                 if (st == St.Think && Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Peace && Elapsed() > 2400) { ReturnToIdleWithStare(); return; }
-                if (tickN % 2 == 0) redraw = true;
+                if (st == St.Rest || tickN % 2 == 0) redraw = true;
                 break;
 
             case St.Cry:
@@ -1396,7 +1409,7 @@ class Pet : Form
                         DisposeTargetIcon();
                         ReturnToIdleWithStare();
                         if (laughFromEating)
-                            ShowTempBubble("嗝～真香！\n还可以继续喂我哦～", 2400);
+                            ShowTempBubble("嗝～八分饱！\n还有什么冤大头文件尽管上！", 2500);
                     }
                     return;
                 }
@@ -1728,7 +1741,7 @@ class Pet : Form
             springVel = 0.45f;
             SetState(St.Cry);
             Play(sdCry);
-            ShowTempBubble(rng.Next(2) == 0 ? "呜呜呜摔疼了…" : "轻点扔嘛！屁股都要摔扁啦！", 2200, true);
+            ShowTempBubble(rng.Next(2) == 0 ? "呜呜呜摔疼了…打工蛙也是有尊严的！" : "轻点扔嘛！屁股都要摔成八瓣了！", 2200, true);
             Render();
             return;
         }
@@ -1796,7 +1809,7 @@ class Pet : Form
         stareEndTick = tickN + 60;
         springPos = -0.07f;
         springVel = 0.34f;
-        ShowTempBubble("归位啦！随时准备干饭～", 2000);
+        ShowTempBubble("咻——闪现归位！随时准备干饭～", 2000);
     }
 
     // ---------------- 交互 ----------------
@@ -1834,7 +1847,7 @@ class Pet : Form
             if (dblClickTimer != null) dblClickTimer.Stop();
             if (singleClickTimer != null) singleClickTimer.Stop();
             recentClickMs.Clear();
-            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
+            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
                 SetState(St.Idle);
         }
         if (moved)
@@ -1896,7 +1909,7 @@ class Pet : Form
             UnpeekToIdle();
             return;
         }
-        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
+        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry)
         {
             SetState(St.Idle);
             ClearBubbleImmediate();
@@ -1975,25 +1988,25 @@ class Pet : Form
             if (rng.Next(3) == 0)
             {
                 StartPeace(true);
-                ShowTempBubble("耶～略略略！摸头拍照啦～", 1800);
+                ShowTempBubble("耶～略略略！打不着我吧～", 1800);
             }
             else
             {
                 StartWave(true);
-                string[] headMsgs = new string[] { "嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手" };
+                string[] headMsgs = new string[] { "嘿嘿～摸头长高高还是会变秃？", "再摸要收你摸头费了嗷～", "舒服～赏你个比心挥手！" };
                 ShowTempBubble(headMsgs[rng.Next(headMsgs.Length)], 1600);
             }
         }
         else if (ry < 0.72f)
         {
-            string[] bellyMsgs = new string[] { "哈哈别戳我肚肚！", "好痒呀别闹～", "Q 弹小肚皮！" };
+            string[] bellyMsgs = new string[] { "哈哈别戳！八块腹肌都要笑散架了！", "好痒别闹～再戳给你来一记铁山靠！", "Q 弹小肚皮，手感还可以吧～" };
             GoLaugh(false, true);
-            ShowTempBubble(bellyMsgs[rng.Next(bellyMsgs.Length)], 1400);
+            ShowTempBubble(bellyMsgs[rng.Next(bellyMsgs.Length)], 1500);
         }
         else
         {
             StartClap(true);
-            string[] footMsgs = new string[] { "给你鼓鼓掌！", "啪唧啪唧～今天也很棒！", "脚步都要被你点痒啦" };
+            string[] footMsgs = new string[] { "给你鼓鼓掌！今天也是摸鱼大师～", "啪唧啪唧～五星好评！", "脚脚都要被你点出节奏啦～" };
             ShowTempBubble(footMsgs[rng.Next(footMsgs.Length)], 1600);
         }
     }
@@ -2018,7 +2031,31 @@ class Pet : Form
     {
         strollStepsLeft = 0;
         SetState(St.Dance);
-        ShowTempBubble("看我跳支魔性小舞～♪", 3600);
+        ShowTempBubble("看我跳支魔性广场舞～♪", 3600);
+        Render();
+    }
+
+    void StartRaccoonDance()
+    {
+        strollStepsLeft = 0;
+        SetState(St.RaccoonDance);
+        string[] msgs = new string[] {
+            "我真的特别爱你～♪ 小浣熊摇起来！",
+            "小浣熊上线！摇起来根本停不下来～♥"
+        };
+        ShowTempBubble(msgs[rng.Next(msgs.Length)], 4400);
+        Render();
+    }
+
+    void StartJntmDance()
+    {
+        strollStepsLeft = 0;
+        SetState(St.JntmDance);
+        string[] msgs = new string[] {
+            "练习时长两年半！鸡你太美～♪",
+            "全民制作人们大家好～看本蛙铁山靠！"
+        };
+        ShowTempBubble(msgs[rng.Next(msgs.Length)], 4400);
         Render();
     }
 
@@ -2028,7 +2065,7 @@ class Pet : Form
         SetState(St.Think);
         if (!quiet)
         {
-            string[] msgs = new string[] { "嗯…今天吃点啥废文件呢？", "让我想想…是不是该清理桌面了？" };
+            string[] msgs = new string[] { "嗯…先删哪个文件夹能假装很努力？", "让我用仅有的一颗脑仁思考一下…" };
             ShowTempBubble(msgs[rng.Next(msgs.Length)], 2400);
         }
         Render();
@@ -2042,7 +2079,7 @@ class Pet : Form
         springVel = -0.28f;
         if (!quiet)
         {
-            string[] msgs = new string[] { "耶～略略略！", "剪刀手！快帮我拍张照～" };
+            string[] msgs = new string[] { "耶～略略略！打不着我吧～", "剪刀手上线！本蛙今天可不可爱？" };
             ShowTempBubble(msgs[rng.Next(msgs.Length)], 2200);
         }
         Render();
@@ -2069,7 +2106,7 @@ class Pet : Form
         menu.Items.Add(visItem);
 
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
-            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry);
+            st == St.Wave || st == St.Clap || st == St.Dance || st == St.RaccoonDance || st == St.JntmDance || st == St.Think || st == St.Peace || st == St.Cry);
 
         ToolStripMenuItem feedItem = new ToolStripMenuItem("喂它吃个文件…");
         feedItem.Enabled = canInteract;
@@ -2084,9 +2121,17 @@ class Pet : Form
         ToolStripMenuItem actRoot = new ToolStripMenuItem("动作表演");
         actRoot.Enabled = canInteract;
 
-        ToolStripMenuItem actDance = new ToolStripMenuItem("跳舞表演");
+        ToolStripMenuItem actDance = new ToolStripMenuItem("招牌魔性舞蹈");
         actDance.Click += delegate { ShowFromTray(); StartDance(); };
         actRoot.DropDownItems.Add(actDance);
+
+        ToolStripMenuItem actRaccoon = new ToolStripMenuItem("小浣熊摇（我真的特别爱你）");
+        actRaccoon.Click += delegate { ShowFromTray(); StartRaccoonDance(); };
+        actRoot.DropDownItems.Add(actRaccoon);
+
+        ToolStripMenuItem actJntm = new ToolStripMenuItem("鸡你太美（铁山靠）");
+        actJntm.Click += delegate { ShowFromTray(); StartJntmDance(); };
+        actRoot.DropDownItems.Add(actJntm);
 
         ToolStripMenuItem actWave = new ToolStripMenuItem("挥手打招呼");
         actWave.Click += delegate { ShowFromTray(); StartWave(false); };
@@ -2121,13 +2166,13 @@ class Pet : Form
 
         actRoot.DropDownItems.Add(new ToolStripSeparator());
 
-        ToolStripMenuItem actRest = new ToolStripMenuItem("躺平休息");
+        ToolStripMenuItem actRest = new ToolStripMenuItem("躺平休息（Zzz）");
         actRest.Click += delegate
         {
             ShowFromTray();
             strollStepsLeft = 0;
-            ClearBubbleImmediate();
             SetState(St.Rest);
+            ShowTempBubble("困了困了…本蛙先躺平充会儿电，有活再喊我～", 2200, true);
             Render();
         };
         actRoot.DropDownItems.Add(actRest);
@@ -2312,7 +2357,7 @@ class Pet : Form
         confirmTitle = "";
         confirmSubtitle = "";
         bubbleClearTick = -1;
-        bubbleText = "你想让我吃掉什么呀？\n挑一个倒霉鬼给我～";
+        bubbleText = "说吧，今天要把哪个\n倒霉文件送进我嘴里？";
         SetState(St.Dialog);
         Render();
         Later(520, OpenDialog);
@@ -2340,7 +2385,7 @@ class Pet : Form
         if (full == null || !Nat.GetFileIdentity(full).Valid)
         {
             SetState(St.Sad);
-            bubbleText = "那好吧…委屈巴巴…";
+            bubbleText = "逗我玩呢？白张嘴了…委屈巴巴…";
             Render();
             return;
         }
@@ -2390,7 +2435,7 @@ class Pet : Form
         confirmTitle = "";
         confirmSubtitle = "";
         SetState(St.Sad);
-        bubbleText = "哼…那我也不吃了…";
+        bubbleText = "切～不吃就不吃，本蛙才不稀罕…才怪！";
         Render();
     }
 
@@ -2399,7 +2444,7 @@ class Pet : Form
         btnRects.Clear();
         confirmTitle = "";
         confirmSubtitle = "";
-        bubbleText = "啊——张嘴！";
+        bubbleText = "啊——真香警告！张嘴！";
         SetState(St.Eat);
         Play(sdSlurp);
         Render();
@@ -2442,7 +2487,7 @@ class Pet : Form
                         }
                         SetState(St.Chew);
                         chewN = 0;
-                        bubbleText = "吧唧…吧唧…吧唧…";
+                        bubbleText = "吧唧…吧唧…有点塞牙但真香…";
                         Play(sdBaji);
                         Render();
                     });
@@ -2459,7 +2504,7 @@ class Pet : Form
     {
         DisposeTargetIcon();
         SetState(St.Burp);
-        bubbleText = "嗝～";
+        bubbleText = "嗝——差点噎着！";
         springPos = -0.09f;
         springVel = 0.36f;
         Play(sdBurp);
@@ -2475,7 +2520,7 @@ class Pet : Form
         confirmSubtitle = "";
         SetState(St.Laugh);
         if (!shortOnly)
-            bubbleText = fromEating ? "嗝～真香！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！";
+            bubbleText = fromEating ? "嗝～爽歪歪！已安全送进回收站！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！笑死本蛙了！";
         Play(sdLaugh);
         Render();
     }
@@ -2623,6 +2668,30 @@ class Pet : Form
                         break;
                     }
 
+                case St.RaccoonDance:
+                    {
+                        int[] seq = new int[] { 0, 1, 2, 1, 0, 1, 2, 3 };
+                        int idx = seq[(tickN / 7) % seq.Length];
+                        img = imgRaccoons[idx];
+                        double el = Elapsed();
+                        float phase = (float)Math.Sin(el * 0.019);
+                        offsetY = -Math.Abs(phase) * 7f * sc;
+                        deg = (float)Math.Sin(el * 0.010) * 5.5f;
+                        break;
+                    }
+
+                case St.JntmDance:
+                    {
+                        int[] seq = new int[] { 0, 1, 0, 1, 2, 2, 3, 3 };
+                        int idx = seq[(tickN / 6) % seq.Length];
+                        img = imgJntms[idx];
+                        double el = Elapsed();
+                        float phase = (float)Math.Sin(el * 0.021);
+                        offsetY = -Math.Abs(phase) * 8f * sc;
+                        deg = (float)Math.Sin(el * 0.015) * 4.0f;
+                        break;
+                    }
+
                 case St.Think:
                     img = imgThinks[(tickN / 9) % 4];
                     break;
@@ -2753,6 +2822,86 @@ class Pet : Form
             RectangleF dst = new RectangleF(-drawW / 2f, -drawH / 2f, drawW, drawH);
             DrawBodyAndEyes(g, img, dst, drawEyes, scaleX, scaleY, flipX);
             g.Restore(gs);
+        }
+
+        if (st == St.Rest)
+            DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.62f);
+        else if (st == St.RaccoonDance)
+            DrawDanceAccents(g, anchorX, anchorY - drawH, false);
+        else if (st == St.JntmDance)
+            DrawDanceAccents(g, anchorX, anchorY - drawH, true);
+    }
+
+    void DrawSleepZzz(Graphics g, float sx, float sy)
+    {
+        float fs = dpiScale * Math.Max(0.85f, sizeScale);
+        string[] chars = new string[] { "Z", "z", "Z" };
+        for (int i = 0; i < 3; i++)
+        {
+            float p = ((tickN * 0.022f) + i * 0.333f) % 1.0f;
+            float px = sx + i * 9f * fs + (float)Math.Sin(p * 6.283f + i) * 7f * fs;
+            float py = sy - p * 56f * fs;
+            float alphaRatio = (p < 0.2f) ? (p / 0.2f) : ((p > 0.72f) ? (1f - p) / 0.28f : 1f);
+            int alpha = Math.Max(0, Math.Min(255, (int)(alphaRatio * 240f)));
+            if (alpha < 12) continue;
+            float emSize = (14f + 10f * p) * fs;
+            using (GraphicsPath gp = new GraphicsPath())
+            using (FontFamily ff = new FontFamily("Microsoft YaHei UI"))
+            {
+                gp.AddString(chars[i], ff, (int)FontStyle.Bold, emSize, new PointF(px, py), StringFormat.GenericDefault);
+                using (Pen outline = new Pen(Color.FromArgb(alpha, 255, 255, 255), 3.2f * fs))
+                {
+                    outline.LineJoin = LineJoin.Round;
+                    g.DrawPath(outline, gp);
+                }
+                using (SolidBrush fill = new SolidBrush(Color.FromArgb(alpha, 240, 152, 34)))
+                    g.FillPath(fill, gp);
+            }
+        }
+    }
+
+    void DrawDanceAccents(Graphics g, float cx, float topY, bool basketballMode)
+    {
+        float fs = dpiScale * Math.Max(0.85f, sizeScale);
+        for (int i = 0; i < 3; i++)
+        {
+            float p = ((tickN * 0.032f) + i * 0.333f) % 1.0f;
+            float side = (i == 1) ? 0f : ((i == 0) ? -1f : 1f);
+            float px = cx + side * (58f * sc) + (float)Math.Sin(p * 6.283f + i * 2f) * 10f * fs;
+            float py = topY + 24f * fs - p * 42f * fs;
+            int alpha = Math.Max(0, Math.Min(255, (int)(Math.Sin(p * Math.PI) * 245.0)));
+            if (alpha < 15) continue;
+
+            if (basketballMode && i == 1)
+            {
+                float r = 9.5f * fs;
+                RectangleF br = new RectangleF(px - r, py - r, r * 2f, r * 2f);
+                using (SolidBrush ob = new SolidBrush(Color.FromArgb(alpha, 238, 118, 36)))
+                    g.FillEllipse(ob, br);
+                using (Pen kp = new Pen(Color.FromArgb(alpha, 45, 32, 22), 1.4f * fs))
+                {
+                    g.DrawEllipse(kp, br);
+                    g.DrawLine(kp, px - r, py, px + r, py);
+                    g.DrawLine(kp, px, py - r, px, py + r);
+                }
+            }
+            else
+            {
+                string sym = basketballMode ? "♪" : ((i % 2 == 0) ? "♪" : "♥");
+                Color col = (!basketballMode && i % 2 == 1) ? Color.FromArgb(alpha, 242, 92, 128) : Color.FromArgb(alpha, 240, 158, 42);
+                using (GraphicsPath gp = new GraphicsPath())
+                using (FontFamily ff = new FontFamily("Microsoft YaHei UI"))
+                {
+                    gp.AddString(sym, ff, (int)FontStyle.Bold, (16f + 4f * p) * fs, new PointF(px - 8f * fs, py - 8f * fs), StringFormat.GenericDefault);
+                    using (Pen outline = new Pen(Color.FromArgb(alpha, 255, 255, 255), 2.5f * fs))
+                    {
+                        outline.LineJoin = LineJoin.Round;
+                        g.DrawPath(outline, gp);
+                    }
+                    using (SolidBrush fb = new SolidBrush(col))
+                        g.FillPath(fb, gp);
+                }
+            }
         }
     }
 

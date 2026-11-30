@@ -70,6 +70,14 @@ if not exist dist mkdir dist
   /resource:assets\dance4.png,dance4.png ^
   /resource:assets\dance5.png,dance5.png ^
   /resource:assets\dance6.png,dance6.png ^
+  /resource:assets\raccoon1.png,raccoon1.png ^
+  /resource:assets\raccoon2.png,raccoon2.png ^
+  /resource:assets\raccoon3.png,raccoon3.png ^
+  /resource:assets\raccoon4.png,raccoon4.png ^
+  /resource:assets\jntm1.png,jntm1.png ^
+  /resource:assets\jntm2.png,jntm2.png ^
+  /resource:assets\jntm3.png,jntm3.png ^
+  /resource:assets\jntm4.png,jntm4.png ^
   /resource:assets\baji.wav,baji.wav ^
   /resource:assets\gulp.wav,gulp.wav ^
   /resource:assets\laugh.wav,laugh.wav ^
