@@ -24,6 +24,7 @@ enum PetState {
     case clap
     case dance
     case think
+    case peace
     case dropFall
     case cry
 }
@@ -93,6 +94,7 @@ final class PetView: NSView {
     private var imgLookFront: NSImage!
     private var imgLookListen: NSImage!
     private var imgPoint: NSImage!
+    private var imgPeace: NSImage!
     private var imgLaughs: [NSImage] = []
     private var imgWalks: [NSImage] = []
     private var imgLooks: [NSImage] = []
@@ -283,6 +285,7 @@ final class PetView: NSView {
         imgLookFront = loadOptionalImage("look_front", ext: "png", fallback: imgIdle)
         imgLookListen = loadOptionalImage("look_listen", ext: "png", fallback: imgLookFront)
         imgPoint = loadOptionalImage("point", ext: "png", fallback: imgMouth)
+        imgPeace = loadOptionalImage("peace", ext: "png", fallback: imgLookFront)
         imgLaughs = (1...6).map { loadImage("laugh\($0)", ext: "png") }
         imgWalks = (1...8).map { loadImage("walk\($0)", ext: "png") }
         imgLooks = (1...3).map { loadOptionalImage("look\($0)", ext: "png", fallback: imgLookFront) }
@@ -689,7 +692,7 @@ open -a "$APP_PATH" "$@"
         }
         if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
             bubbleClearTick = -1
-            if st == .idle || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
+            if st == .idle || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
                 bubbleText = ""
                 needsDisplay = true
             }
@@ -759,10 +762,13 @@ open -a "$APP_PATH" "$@"
                 if !dragging && bubbleText.isEmpty && tickN >= nextEmotionTick {
                     nextEmotionTick = tickN + Int.random(in: 380...720)
                     let roll = Int.random(in: 0..<100)
-                    if roll < 28 {
+                    if roll < 22 {
                         startThink(quiet: true)
                         return
-                    } else if roll < 56 {
+                    } else if roll < 42 {
+                        startPeace(quiet: true)
+                        return
+                    } else if roll < 68 {
                         lookMode = 3
                         glanceIdx = Int.random(in: 0..<3)
                         stareEndTick = tickN + 72
@@ -774,11 +780,12 @@ open -a "$APP_PATH" "$@"
                 if tickN % 2 == 0 { redraw = true }
             }
 
-        case .rest, .wave, .clap, .dance, .think:
+        case .rest, .wave, .clap, .dance, .think, .peace:
             if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
             if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
             if st == .dance && elapsedMs() > 4200 { returnToIdleWithStare(); return }
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
+            if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
             if tickN % 2 == 0 { redraw = true }
 
         case .cry:
@@ -1293,6 +1300,7 @@ open -a "$APP_PATH" "$@"
         case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]; isFlippedX = false
         case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]; isFlippedX = false
         case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]; isFlippedX = false
+        case .peace: targetImg = imgPeace; isFlippedX = false
         default: return true
         }
 
@@ -1312,7 +1320,7 @@ open -a "$APP_PATH" "$@"
 
     private func canAcceptDropNow() -> Bool {
         return st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .cry
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -1396,7 +1404,7 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
+            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
                 setState(.idle)
             }
         }
@@ -1478,7 +1486,7 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
+        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry {
             setState(.idle)
             clearBubbleImmediate()
             springPos = 0.07
@@ -1552,9 +1560,14 @@ open -a "$APP_PATH" "$@"
     private func triggerZoneReaction(ry: CGFloat) {
         recentClickTimes.removeAll()
         if ry < 0.34 {
-            startWave(quiet: true)
-            let headMsgs = ["嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手"]
-            showTemporaryBubble(headMsgs[Int.random(in: 0..<headMsgs.count)], durationMs: 1600)
+            if Int.random(in: 0..<3) == 0 {
+                startPeace(quiet: true)
+                showTemporaryBubble("耶～略略略！摸头拍照啦～", durationMs: 1800)
+            } else {
+                startWave(quiet: true)
+                let headMsgs = ["嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手"]
+                showTemporaryBubble(headMsgs[Int.random(in: 0..<headMsgs.count)], durationMs: 1600)
+            }
         } else if ry < 0.72 {
             let bellyMsgs = ["哈哈别戳我肚肚！", "好痒呀别闹～", "Q 弹小肚皮！"]
             goLaugh(fromEating: false, shortOnly: true)
@@ -1597,6 +1610,18 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    private func startPeace(quiet: Bool) {
+        strollStepsLeft = 0
+        setState(.peace)
+        springPos = 0.06
+        springVel = -0.28
+        if !quiet {
+            let msgs = ["耶～略略略！", "剪刀手！快帮我拍张照～"]
+            showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 2200)
+        }
+        needsDisplay = true
+    }
+
     func populateMenu(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.autoenablesItems = false
@@ -1607,7 +1632,7 @@ open -a "$APP_PATH" "$@"
         menu.addItem(visItem)
 
         let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
-            st == .wave || st == .clap || st == .dance || st == .think || st == .cry)
+            st == .wave || st == .clap || st == .dance || st == .think || st == .peace || st == .cry)
         let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
@@ -1620,6 +1645,7 @@ open -a "$APP_PATH" "$@"
             ("挥手打招呼", #selector(menuWaveNow)),
             ("鼓掌喝彩", #selector(menuClapNow)),
             ("托腮思考", #selector(menuThinkNow)),
+            ("比耶吐舌卖萌", #selector(menuPeaceNow)),
             ("捧腹大笑！", #selector(menuLaughNow)),
             ("委屈哭泣", #selector(menuCryNow))
         ] {
@@ -1750,6 +1776,7 @@ open -a "$APP_PATH" "$@"
     @objc private func menuWaveNow() { showFromStatusBar(); startWave(quiet: false) }
     @objc private func menuClapNow() { showFromStatusBar(); startClap(quiet: false) }
     @objc private func menuThinkNow() { showFromStatusBar(); startThink(quiet: false) }
+    @objc private func menuPeaceNow() { showFromStatusBar(); startPeace(quiet: false) }
 
     @objc private func menuLaughNow() {
         showFromStatusBar()
@@ -2176,6 +2203,11 @@ open -a "$APP_PATH" "$@"
                 offsetY = -abs(phase) * 5.0 * sizeScale
             case .think:
                 img = imgThinks[(tickN / 9) % imgThinks.count]
+            case .peace:
+                img = imgPeace
+                let bounce = sin(CGFloat(elapsedMs()) * 0.015)
+                scaleX = 1.0 + 0.018 * bounce + springPos
+                scaleY = 1.0 - 0.016 * bounce - springPos * 0.85
             case .dropFall:
                 img = imgHold
                 deg = sin(CGFloat(tickN) * 0.45) * 8.0

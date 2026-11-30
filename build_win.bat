@@ -42,6 +42,7 @@ if not exist dist mkdir dist
   /resource:assets\look_front.png,look_front.png ^
   /resource:assets\look_listen.png,look_listen.png ^
   /resource:assets\point.png,point.png ^
+  /resource:assets\peace.png,peace.png ^
   /resource:assets\look1.png,look1.png ^
   /resource:assets\look2.png,look2.png ^
   /resource:assets\look3.png,look3.png ^

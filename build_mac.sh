@@ -42,6 +42,7 @@ REQUIRED_ASSETS=(
   "assets/look_front.png"
   "assets/look_listen.png"
   "assets/point.png"
+  "assets/peace.png"
   "assets/look1.png"
   "assets/look2.png"
   "assets/look3.png"

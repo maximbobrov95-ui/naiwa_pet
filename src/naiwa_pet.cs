@@ -301,7 +301,7 @@ static class Nat
 enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
-    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, DropFall, Cry
+    SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry
 }
 
 class Pet : Form
@@ -334,7 +334,7 @@ class Pet : Form
 
     Bitmap imgIdle, imgIdleNoPupil, imgEyePupil, imgBlink, imgChew, imgMouth;
     Bitmap imgHold, imgSad, imgRest, imgPeek;
-    Bitmap imgLookFront, imgLookListen, imgPoint;
+    Bitmap imgLookFront, imgLookListen, imgPoint, imgPeace;
     Bitmap[] imgLaughs = new Bitmap[6];
     Bitmap[] imgWalks = new Bitmap[8];
     Bitmap[] imgLooks = new Bitmap[3];
@@ -472,6 +472,7 @@ class Pet : Form
         imgLookFront = LoadOptionalImg("look_front.png", imgIdle);
         imgLookListen = LoadOptionalImg("look_listen.png", imgLookFront);
         imgPoint = LoadOptionalImg("point.png", imgMouth);
+        imgPeace = LoadOptionalImg("peace.png", imgLookFront);
         for (int i = 0; i < 6; i++)
             imgLaughs[i] = LoadImg("laugh" + (i + 1) + ".png");
         for (int i = 0; i < 8; i++)
@@ -572,6 +573,7 @@ class Pet : Form
             DisposeBmp(ref imgLookFront);
             DisposeBmp(ref imgLookListen);
             DisposeBmp(ref imgPoint);
+            DisposeBmp(ref imgPeace);
             DisposeBmpArray(imgLaughs);
             DisposeBmpArray(imgWalks);
             DisposeBmpArray(imgLooks);
@@ -1054,7 +1056,7 @@ class Pet : Form
                 string full = TryResolveFullPath(dropped);
                 if (full != null && Nat.GetFileIdentity(full).Valid)
                 {
-                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Cry)
+                    if (st == St.Rest || st == St.Peek || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
                         SetState(St.Idle);
                     if (st == St.Idle)
                     {
@@ -1181,7 +1183,7 @@ class Pet : Form
         if (bubbleClearTick >= 0 && tickN >= bubbleClearTick)
         {
             bubbleClearTick = -1;
-            if (st == St.Idle || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Cry)
+            if (st == St.Idle || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
             {
                 bubbleText = "";
                 Render();
@@ -1267,12 +1269,17 @@ class Pet : Form
                     {
                         nextEmotionTick = tickN + rng.Next(380, 720);
                         int roll = rng.Next(100);
-                        if (roll < 28)
+                        if (roll < 22)
                         {
                             StartThink(true);
                             return;
                         }
-                        else if (roll < 56)
+                        else if (roll < 42)
+                        {
+                            StartPeace(true);
+                            return;
+                        }
+                        else if (roll < 68)
                         {
                             lookMode = 3;
                             glanceIdx = rng.Next(3);
@@ -1293,10 +1300,12 @@ class Pet : Form
             case St.Clap:
             case St.Dance:
             case St.Think:
+            case St.Peace:
                 if (st == St.Wave && Elapsed() > 1600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Clap && Elapsed() > 1700) { ReturnToIdleWithStare(); return; }
                 if (st == St.Dance && Elapsed() > 4200) { ReturnToIdleWithStare(); return; }
                 if (st == St.Think && Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
+                if (st == St.Peace && Elapsed() > 2400) { ReturnToIdleWithStare(); return; }
                 if (tickN % 2 == 0) redraw = true;
                 break;
 
@@ -1825,7 +1834,7 @@ class Pet : Form
             if (dblClickTimer != null) dblClickTimer.Stop();
             if (singleClickTimer != null) singleClickTimer.Stop();
             recentClickMs.Clear();
-            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Cry)
+            if (st == St.Peek || st == St.Rest || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
                 SetState(St.Idle);
         }
         if (moved)
@@ -1887,7 +1896,7 @@ class Pet : Form
             UnpeekToIdle();
             return;
         }
-        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Cry)
+        if (st == St.Rest || st == St.Sad || st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry)
         {
             SetState(St.Idle);
             ClearBubbleImmediate();
@@ -1963,9 +1972,17 @@ class Pet : Form
         recentClickMs.Clear();
         if (ry < 0.34f)
         {
-            StartWave(true);
-            string[] headMsgs = new string[] { "嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手" };
-            ShowTempBubble(headMsgs[rng.Next(headMsgs.Length)], 1600);
+            if (rng.Next(3) == 0)
+            {
+                StartPeace(true);
+                ShowTempBubble("耶～略略略！摸头拍照啦～", 1800);
+            }
+            else
+            {
+                StartWave(true);
+                string[] headMsgs = new string[] { "嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手" };
+                ShowTempBubble(headMsgs[rng.Next(headMsgs.Length)], 1600);
+            }
         }
         else if (ry < 0.72f)
         {
@@ -2017,6 +2034,20 @@ class Pet : Form
         Render();
     }
 
+    void StartPeace(bool quiet)
+    {
+        strollStepsLeft = 0;
+        SetState(St.Peace);
+        springPos = 0.06f;
+        springVel = -0.28f;
+        if (!quiet)
+        {
+            string[] msgs = new string[] { "耶～略略略！", "剪刀手！快帮我拍张照～" };
+            ShowTempBubble(msgs[rng.Next(msgs.Length)], 2200);
+        }
+        Render();
+    }
+
     void ShowPetMenu(Point screenPos)
     {
         ContextMenuStrip menu = new ContextMenuStrip();
@@ -2038,7 +2069,7 @@ class Pet : Form
         menu.Items.Add(visItem);
 
         bool canInteract = (st == St.Idle || st == St.Rest || st == St.Peek || st == St.Sad ||
-            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Cry);
+            st == St.Wave || st == St.Clap || st == St.Dance || st == St.Think || st == St.Peace || st == St.Cry);
 
         ToolStripMenuItem feedItem = new ToolStripMenuItem("喂它吃个文件…");
         feedItem.Enabled = canInteract;
@@ -2068,6 +2099,10 @@ class Pet : Form
         ToolStripMenuItem actThink = new ToolStripMenuItem("托腮思考");
         actThink.Click += delegate { ShowFromTray(); StartThink(false); };
         actRoot.DropDownItems.Add(actThink);
+
+        ToolStripMenuItem actPeace = new ToolStripMenuItem("比耶吐舌卖萌");
+        actPeace.Click += delegate { ShowFromTray(); StartPeace(false); };
+        actRoot.DropDownItems.Add(actPeace);
 
         ToolStripMenuItem actLaugh = new ToolStripMenuItem("捧腹大笑！");
         actLaugh.Click += delegate { ShowFromTray(); GoLaugh(false, false); };
@@ -2591,6 +2626,15 @@ class Pet : Form
                 case St.Think:
                     img = imgThinks[(tickN / 9) % 4];
                     break;
+
+                case St.Peace:
+                    {
+                        img = imgPeace;
+                        float bounce = (float)Math.Sin(Elapsed() * 0.015);
+                        scaleX = 1f + 0.018f * bounce + springPos;
+                        scaleY = 1f - 0.016f * bounce - springPos * 0.85f;
+                        break;
+                    }
 
                 case St.DropFall:
                     img = imgHold;
