@@ -134,6 +134,7 @@ if not exist dist mkdir dist
   /resource:assets\feed_cheer.png,feed_cheer.png ^
   /resource:assets\hand_dance_bgm.wav,hand_dance_bgm.wav ^
   /resource:assets\thunder_laugh.wav,thunder_laugh.wav ^
+  /resource:assets\thunder_dead.wav,thunder_dead.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (

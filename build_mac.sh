@@ -134,6 +134,7 @@ REQUIRED_ASSETS=(
   "assets/feed_cheer.png"
   "assets/hand_dance_bgm.wav"
   "assets/thunder_laugh.wav"
+  "assets/thunder_dead.wav"
 )
 
 for f in "${REQUIRED_ASSETS[@]}"; do

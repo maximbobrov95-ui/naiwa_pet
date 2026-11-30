@@ -196,6 +196,7 @@ final class PetView: NSView {
     private var sdNaijiMusic: NSSound?
     private var sdHandDanceBgm: NSSound?
     private var sdThunderLaugh: NSSound?
+    private var sdThunderDead: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -514,6 +515,7 @@ final class PetView: NSView {
         }
         sdHandDanceBgm = loadSound("hand_dance_bgm", ext: "wav")
         sdThunderLaugh = loadSound("thunder_laugh", ext: "wav")
+        sdThunderDead = loadSound("thunder_dead", ext: "wav")
 
         loadPersistedStats()
         ensureCharactersDirReadme()
@@ -1820,7 +1822,9 @@ open -a "$APP_PATH" "$@"
             singleClickWorkItem?.cancel()
             singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            if Self.isPoseState(st) {
+            if st == .thunderLaugh {
+                interruptThunderLaugh()
+            } else if Self.isPoseState(st) {
                 setState(.idle)
             }
         }
@@ -1909,6 +1913,10 @@ open -a "$APP_PATH" "$@"
         }
         if st == .peek {
             unpeekToIdle()
+            return
+        }
+        if st == .thunderLaugh {
+            interruptThunderLaugh()
             return
         }
         if Self.isPoseState(st) {
@@ -2094,16 +2102,23 @@ open -a "$APP_PATH" "$@"
             guard let self = self else { return }
             if self.matchesThunderHotkey(ev) {
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self, self.st != .throwOut, self.st != .deleting else { return }
-                    self.showFromStatusBar()
-                    self.startThunderLaugh()
+                    guard let self = self else { return }
+                    if self.st == .thunderLaugh {
+                        self.interruptThunderLaugh()
+                    } else if self.st != .throwOut && self.st != .deleting {
+                        self.showFromStatusBar()
+                        self.startThunderLaugh()
+                    }
                 }
             }
         }
         thunderLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] ev in
             guard let self = self else { return ev }
             if self.matchesThunderHotkey(ev) {
-                if self.st != .throwOut && self.st != .deleting {
+                if self.st == .thunderLaugh {
+                    self.interruptThunderLaugh()
+                    return nil
+                } else if self.st != .throwOut && self.st != .deleting {
                     self.showFromStatusBar()
                     self.startThunderLaugh()
                     return nil
@@ -2119,6 +2134,15 @@ open -a "$APP_PATH" "$@"
         thunderLaughAudioActive = true
         showTemporaryBubble("⚡ 奶蛙雷霆大笑！！哇哈哈哈哈哈！！⚡", durationMs: 4200, force: true)
         playSound(sdThunderLaugh ?? sdLaugh)
+        needsDisplay = true
+    }
+
+    private func interruptThunderLaugh() {
+        setState(.idle)
+        springPos = 0.09
+        springVel = -0.36
+        playSound(sdThunderDead)
+        showTemporaryBubble("饿啊——！！", durationMs: 1500, force: true)
         needsDisplay = true
     }
 

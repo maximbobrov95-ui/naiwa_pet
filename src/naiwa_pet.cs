@@ -500,7 +500,7 @@ class Pet : Form
     Bitmap[] imgNaidanActs = new Bitmap[6];
     Bitmap imgNaijiIdle;
     Bitmap[] imgNaijiActs = new Bitmap[6];
-    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice, sdNaijiMusic, sdHandDanceBgm, sdThunderLaugh;
+    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice, sdNaijiMusic, sdHandDanceBgm, sdThunderLaugh, sdThunderDead;
     ImageAttributes naifenAttrs;
     Dictionary<string, CustomRoleSet> customRoles = new Dictionary<string, CustomRoleSet>(StringComparer.OrdinalIgnoreCase);
     Font fTitle, fBody, fSub, fBtn;
@@ -777,6 +777,7 @@ class Pet : Form
             sdNaijiMusic = LoadSnd("naiji_music.wav");
             sdHandDanceBgm = LoadSnd("hand_dance_bgm.wav");
             sdThunderLaugh = LoadSnd("thunder_laugh.wav");
+            sdThunderDead = LoadSnd("thunder_dead.wav");
             try
             {
                 string extMusic = Path.Combine(CustomCharactersDir(), "naiji_music.wav");
@@ -908,6 +909,7 @@ class Pet : Form
             DisposeSnd(ref sdNaijiMusic);
             DisposeSnd(ref sdHandDanceBgm);
             DisposeSnd(ref sdThunderLaugh);
+            DisposeSnd(ref sdThunderDead);
             UnregisterThunderHotkey();
         }
         base.Dispose(disposing);
@@ -1380,7 +1382,11 @@ class Pet : Form
     {
         if (m.Msg == 0x0312 && m.WParam.ToInt32() == HOTKEY_THUNDER_ID)
         {
-            if (st != St.Throw && st != St.Deleting)
+            if (st == St.ThunderLaugh)
+            {
+                InterruptThunderLaugh();
+            }
+            else if (st != St.Throw && st != St.Deleting)
             {
                 ShowFromTray();
                 StartThunderLaugh();
@@ -2434,7 +2440,9 @@ class Pet : Form
             if (dblClickTimer != null) dblClickTimer.Stop();
             if (singleClickTimer != null) singleClickTimer.Stop();
             recentClickMs.Clear();
-            if (IsPoseState(st))
+            if (st == St.ThunderLaugh)
+                InterruptThunderLaugh();
+            else if (IsPoseState(st))
                 SetState(St.Idle);
         }
         if (moved)
@@ -2506,6 +2514,11 @@ class Pet : Form
         if (st == St.Peek)
         {
             UnpeekToIdle();
+            return;
+        }
+        if (st == St.ThunderLaugh)
+        {
+            InterruptThunderLaugh();
             return;
         }
         if (IsPoseState(st))
@@ -2700,6 +2713,16 @@ class Pet : Form
         thunderLaughAudioActive = true;
         ShowTempBubble("⚡ 奶蛙雷霆大笑！！哇哈哈哈哈哈！！⚡", 4200, true);
         Play(sdThunderLaugh != null ? sdThunderLaugh : sdLaugh);
+        Render();
+    }
+
+    void InterruptThunderLaugh()
+    {
+        SetState(St.Idle);
+        springPos = 0.09f;
+        springVel = -0.36f;
+        Play(sdThunderDead);
+        ShowTempBubble("饿啊——！！", 1500, true);
         Render();
     }
 
