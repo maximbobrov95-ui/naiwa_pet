@@ -36,7 +36,6 @@ enum PetState {
     case seqAngry
     case seqPhone
     case feedCheer
-    case sleepFlat
 }
 
 private final class CustomRoleSet {
@@ -170,8 +169,6 @@ final class PetView: NSView {
     private var imgSeqAngry: NSImage!
     private var imgSeqPhone: NSImage!
     private var imgFeedCheer: NSImage!
-    private var imgSleepLies: [NSImage] = []
-    private var imgSleepFlat: NSImage!
     private var imgNaishuIdle: NSImage!
     private var imgNaishuHello: NSImage!
     private var imgNaishuActs: [NSImage] = []
@@ -447,8 +444,6 @@ final class PetView: NSView {
         imgSeqAngry = loadOptionalImage("seq_angry", ext: "png", fallback: imgSad)
         imgSeqPhone = loadOptionalImage("seq_phone", ext: "png", fallback: imgLookListen)
         imgFeedCheer = loadOptionalImage("feed_cheer", ext: "png", fallback: imgDances[0])
-        imgSleepLies = (1...4).map { i in loadOptionalImage("sleep_lie\(i)", ext: "png", fallback: imgRest) }
-        imgSleepFlat = loadOptionalImage("sleep_flat", ext: "png", fallback: imgRest)
 
         imgNaishuIdle = loadOptionalImage("naishu_idle", ext: "png", fallback: imgIdle)
         imgNaishuHello = loadOptionalImage("naishu_hello", ext: "png", fallback: imgNaishuIdle)
@@ -788,7 +783,7 @@ open -a "$APP_PATH" "$@"
         }
         if st == .peek {
             unpeekToIdle()
-        } else if st == .rest || st == .sleepFlat || st == .cry {
+        } else if st == .rest || st == .cry {
             setState(.idle)
             springPos = -0.06
             springVel = 0.32
@@ -840,7 +835,7 @@ open -a "$APP_PATH" "$@"
     }
 
     private static func isPoseState(_ s: PetState) -> Bool {
-        return s == .rest || s == .sleepFlat || s == .peek || s == .sad ||
+        return s == .rest || s == .peek || s == .sad ||
             s == .wave || s == .clap || s == .dance || s == .think || s == .peace ||
             s == .cry || s == .snack || s == .flip || s == .love || s == .dizzy ||
             s == .handDance || s == .seqPose || s == .seqAngry || s == .seqPhone || s == .feedCheer
@@ -1030,9 +1025,6 @@ open -a "$APP_PATH" "$@"
         case .feedCheer:
             if elapsedMs() > 3200 { returnToIdleWithStare(); return }
             if tickN % 2 == 0 { redraw = true }
-
-        case .sleepFlat:
-            redraw = true
 
         case .snack:
             let el = elapsedMs()
@@ -1645,7 +1637,6 @@ open -a "$APP_PATH" "$@"
             targetImg = (active.image === imgIdleNoPupil) ? imgIdle : active.image
             isFlippedX = active.flipX
         case .rest: targetImg = imgRest
-        case .sleepFlat: targetImg = (elapsedMs() < 900) ? imgSleepLies[min(3, Int(elapsedMs() / 225.0))] : imgSleepFlat
         case .peek: targetImg = imgPeek
         case .sad, .cry: targetImg = imgSad
         case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]
@@ -2045,13 +2036,6 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
-    private func startSleepFlat() {
-        strollStepsLeft = 0
-        setState(.sleepFlat)
-        showTemporaryBubble("彻底趴平开睡…Zzz…有事明天再说…", durationMs: 2400, force: true)
-        needsDisplay = true
-    }
-
     private func startThrowSnack() {
         strollStepsLeft = 0
         setState(.snack)
@@ -2172,7 +2156,6 @@ open -a "$APP_PATH" "$@"
         actSub.addItem(.separator())
         for (title, sel) in [
             ("躺平休息（Zzz）", #selector(menuRestPose)),
-            ("趴地睡觉（Zzz）", #selector(menuSleepFlatPose)),
             ("右贴边探头", #selector(menuPeekPose)),
             ("恢复站立", #selector(menuIdlePose))
         ] {
@@ -2434,8 +2417,6 @@ open -a "$APP_PATH" "$@"
         showTemporaryBubble("困了困了…本蛙先躺平充会儿电，有活再喊我～", durationMs: 2200, force: true)
         needsDisplay = true
     }
-
-    @objc private func menuSleepFlatPose() { showFromStatusBar(); startSleepFlat() }
 
     @objc private func menuPeekPose() { enterPeekMode() }
 
@@ -2984,17 +2965,6 @@ open -a "$APP_PATH" "$@"
                 offsetY = -abs(phase) * 9.0 * sizeScale
                 scaleX = 1.0 + 0.03 * phase + springPos
                 scaleY = 1.0 - 0.028 * phase - springPos * 0.85
-            case .sleepFlat:
-                let el = elapsedMs()
-                if el < 900 {
-                    let idx = min(3, Int(el / 225.0))
-                    img = imgSleepLies[idx]
-                } else {
-                    img = imgSleepFlat
-                    let breath = sin(CGFloat(tickN) * 0.08)
-                    scaleX = 1.0 + 0.014 * breath
-                    scaleY = 1.0 - 0.014 * breath
-                }
             case .sad:
                 img = imgSad
             case .peek:
@@ -3140,8 +3110,6 @@ open -a "$APP_PATH" "$@"
 
         if st == .rest {
             drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.62)
-        } else if st == .sleepFlat && elapsedMs() >= 900 {
-            drawSleepZzz(sx: anchorX + drawW * 0.20, sy: anchorY - drawH * 0.34)
         } else if st == .dance && naijiMusicActive {
             drawNaijiMusicAccents(cx: anchorX, topY: anchorY - drawH)
         } else if st == .handDance || (st == .seqPhone && elapsedMs() >= 1800) {
@@ -3478,7 +3446,7 @@ open -a "$APP_PATH" "$@"
                 case .clap: return crs.frame("clap\(((tickN / 5) % 4) + 1).png") ?? rawImg
                 case .dance, .handDance, .feedCheer: return crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg
                 case .laugh, .throwOut: return crs.frame("laugh\(((tickN / 4) % 6) + 1).png") ?? rawImg
-                case .rest, .sleepFlat: return crs.frame("rest.png") ?? rawImg
+                case .rest: return crs.frame("rest.png") ?? rawImg
                 case .sad, .cry, .dizzy, .seqAngry: return crs.frame("sad.png") ?? rawImg
                 case .seqPose: return crs.frame("look_front.png") ?? rawImg
                 case .seqPhone: return (elapsedMs() < 1800) ? (crs.frame("look_front.png") ?? rawImg) : (crs.frame("dance\(((tickN / 4) % 6) + 1).png") ?? rawImg)

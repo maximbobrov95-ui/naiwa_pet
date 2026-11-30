@@ -132,11 +132,6 @@ if not exist dist mkdir dist
   /resource:assets\seq_angry.png,seq_angry.png ^
   /resource:assets\seq_phone.png,seq_phone.png ^
   /resource:assets\feed_cheer.png,feed_cheer.png ^
-  /resource:assets\sleep_lie1.png,sleep_lie1.png ^
-  /resource:assets\sleep_lie2.png,sleep_lie2.png ^
-  /resource:assets\sleep_lie3.png,sleep_lie3.png ^
-  /resource:assets\sleep_lie4.png,sleep_lie4.png ^
-  /resource:assets\sleep_flat.png,sleep_flat.png ^
   /resource:assets\hand_dance_bgm.wav,hand_dance_bgm.wav ^
   src\naiwa_pet.cs
 

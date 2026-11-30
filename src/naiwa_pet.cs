@@ -416,7 +416,7 @@ enum St
 {
     Idle, Dialog, Confirm, Eat, Deleting, Chew, Burp, Laugh, Rest, Sad, Peek, Throw,
     SummonWalk, SummonGreet, RunAway, Wave, Clap, Dance, Think, Peace, DropFall, Cry, Snack,
-    Flip, Love, Dizzy, HandDance, SeqPose, SeqAngry, SeqPhone, FeedCheer, SleepFlat
+    Flip, Love, Dizzy, HandDance, SeqPose, SeqAngry, SeqPhone, FeedCheer
 }
 
 class CustomRoleSet
@@ -484,8 +484,7 @@ class Pet : Form
     Bitmap[] imgThinks = new Bitmap[4];
     Bitmap[] imgDances = new Bitmap[6];
     Bitmap[] imgHandDances = new Bitmap[16];
-    Bitmap imgSeqPose, imgSeqAngry, imgSeqPhone, imgFeedCheer, imgSleepFlat;
-    Bitmap[] imgSleepLies = new Bitmap[4];
+    Bitmap imgSeqPose, imgSeqAngry, imgSeqPhone, imgFeedCheer;
     Bitmap imgNaishuIdle, imgNaishuHello;
     Bitmap[] imgNaishuActs = new Bitmap[6];
     Bitmap imgNaigouIdle;
@@ -706,9 +705,6 @@ class Pet : Form
         imgSeqAngry = LoadOptionalImg("seq_angry.png", imgSad);
         imgSeqPhone = LoadOptionalImg("seq_phone.png", imgLookListen);
         imgFeedCheer = LoadOptionalImg("feed_cheer.png", imgDances[0]);
-        for (int i = 0; i < 4; i++)
-            imgSleepLies[i] = LoadOptionalImg("sleep_lie" + (i + 1) + ".png", imgRest);
-        imgSleepFlat = LoadOptionalImg("sleep_flat.png", imgRest);
 
         imgNaishuIdle = LoadOptionalImg("naishu_idle.png", imgIdle);
         imgNaishuHello = LoadOptionalImg("naishu_hello.png", imgNaishuIdle);
@@ -858,8 +854,6 @@ class Pet : Form
             DisposeBmp(ref imgSeqAngry);
             DisposeBmp(ref imgSeqPhone);
             DisposeBmp(ref imgFeedCheer);
-            DisposeBmpArray(imgSleepLies);
-            DisposeBmp(ref imgSleepFlat);
             DisposeBmp(ref imgNaishuIdle);
             DisposeBmp(ref imgNaishuHello);
             DisposeBmpArray(imgNaishuActs);
@@ -1310,7 +1304,7 @@ class Pet : Form
         {
             UnpeekToIdle();
         }
-        else if (st == St.Rest || st == St.SleepFlat || st == St.Cry)
+        else if (st == St.Rest || st == St.Cry)
         {
             SetState(St.Idle);
             springPos = -0.06f;
@@ -1464,7 +1458,7 @@ class Pet : Form
 
     static bool IsPoseState(St s)
     {
-        return s == St.Rest || s == St.SleepFlat || s == St.Peek || s == St.Sad ||
+        return s == St.Rest || s == St.Peek || s == St.Sad ||
             s == St.Wave || s == St.Clap || s == St.Dance || s == St.Think || s == St.Peace ||
             s == St.Cry || s == St.Snack || s == St.Flip || s == St.Love || s == St.Dizzy ||
             s == St.HandDance || s == St.SeqPose || s == St.SeqAngry || s == St.SeqPhone || s == St.FeedCheer;
@@ -1706,10 +1700,6 @@ class Pet : Form
             case St.FeedCheer:
                 if (Elapsed() > 3200) { ReturnToIdleWithStare(); return; }
                 if (tickN % 2 == 0) redraw = true;
-                break;
-
-            case St.SleepFlat:
-                redraw = true;
                 break;
 
             case St.Snack:
@@ -2655,14 +2645,6 @@ class Pet : Form
         Render();
     }
 
-    void StartSleepFlat()
-    {
-        strollStepsLeft = 0;
-        SetState(St.SleepFlat);
-        ShowTempBubble("彻底趴平开睡…Zzz…有事明天再说…", 2400, true);
-        Render();
-    }
-
     void StartThrowSnack()
     {
         strollStepsLeft = 0;
@@ -2852,10 +2834,6 @@ class Pet : Form
             Render();
         };
         actRoot.DropDownItems.Add(actRest);
-
-        ToolStripMenuItem actSleepFlat = new ToolStripMenuItem("趴地睡觉（Zzz）");
-        actSleepFlat.Click += delegate { ShowFromTray(); StartSleepFlat(); };
-        actRoot.DropDownItems.Add(actSleepFlat);
 
         ToolStripMenuItem actPeek = new ToolStripMenuItem("右贴边探头");
         actPeek.Click += delegate { EnterPeekMode(); };
@@ -3668,24 +3646,6 @@ class Pet : Form
                         break;
                     }
 
-                case St.SleepFlat:
-                    {
-                        double el = Elapsed();
-                        if (el < 900)
-                        {
-                            int idx = Math.Min(3, (int)(el / 225.0));
-                            img = imgSleepLies[idx];
-                        }
-                        else
-                        {
-                            img = imgSleepFlat;
-                            float breath = (float)Math.Sin(tickN * 0.08);
-                            scaleX = 1f + 0.014f * breath;
-                            scaleY = 1f - 0.014f * breath;
-                        }
-                        break;
-                    }
-
                 case St.Sad:
                     img = imgSad;
                     break;
@@ -3825,8 +3785,6 @@ class Pet : Form
 
         if (st == St.Rest)
             DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.62f);
-        else if (st == St.SleepFlat && Elapsed() >= 900)
-            DrawSleepZzz(g, anchorX + drawW * 0.20f, anchorY - drawH * 0.34f);
         else if (st == St.Snack)
             DrawSnackArc(g);
         else if (st == St.Dance && naijiMusicActive)
@@ -4154,8 +4112,7 @@ class Pet : Form
                     case St.FeedCheer: return crs.Get("dance" + (((tickN / 4) % 6) + 1) + ".png");
                     case St.Laugh:
                     case St.Throw: return crs.Get("laugh" + (((tickN / 4) % 6) + 1) + ".png");
-                    case St.Rest:
-                    case St.SleepFlat: return crs.Get("rest.png");
+                    case St.Rest: return crs.Get("rest.png");
                     case St.Sad:
                     case St.Cry:
                     case St.Dizzy:

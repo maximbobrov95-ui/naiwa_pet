@@ -132,11 +132,6 @@ REQUIRED_ASSETS=(
   "assets/seq_angry.png"
   "assets/seq_phone.png"
   "assets/feed_cheer.png"
-  "assets/sleep_lie1.png"
-  "assets/sleep_lie2.png"
-  "assets/sleep_lie3.png"
-  "assets/sleep_lie4.png"
-  "assets/sleep_flat.png"
   "assets/hand_dance_bgm.wav"
 )
 
