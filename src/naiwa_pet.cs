@@ -368,12 +368,16 @@ class Pet : Form
     Bitmap[] imgClaps = new Bitmap[4];
     Bitmap[] imgThinks = new Bitmap[4];
     Bitmap[] imgDances = new Bitmap[6];
-    Bitmap imgNaishuIdle, imgNaishuBlink, imgNaishuFront, imgNaishuLook, imgNaishuSad, imgNaishuRest, imgNaishuPoint;
-    Bitmap[] imgNaishuRuns = new Bitmap[6];
-    Bitmap[] imgNaishuWaves = new Bitmap[4];
-    Bitmap[] imgNaishuJumps = new Bitmap[4];
-    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaishuLaugh;
-    ImageAttributes redNaiwaAttrs;
+    Bitmap imgNaishuIdle, imgNaishuHello;
+    Bitmap[] imgNaishuActs = new Bitmap[6];
+    Bitmap imgNaigouIdle;
+    Bitmap[] imgNaigouActs = new Bitmap[6];
+    Bitmap imgNaidanIdle;
+    Bitmap[] imgNaidanActs = new Bitmap[6];
+    Bitmap imgNaijiIdle;
+    Bitmap[] imgNaijiActs = new Bitmap[6];
+    SoundPlayer sdBaji, sdGulp, sdLaugh, sdCry, sdStep, sdSlurp, sdBurp, sdNaishuVoice, sdNaigouVoice, sdNaidanVoice, sdNaijiVoice;
+    ImageAttributes naifenAttrs;
     Dictionary<string, CustomRoleSet> customRoles = new Dictionary<string, CustomRoleSet>(StringComparer.OrdinalIgnoreCase);
     Font fTitle, fBody, fSub, fBtn;
     StringFormat centerFmt;
@@ -444,7 +448,7 @@ class Pet : Form
     string startupWarning = null;
 
     // 偏好设置 / 角色 / 统计 / 提醒
-    string activeRole = "naiwa"; // "naiwa", "naishu", "red_naiwa", or "custom:<dir>"
+    string activeRole = "naiwa"; // "naiwa", "naifen", "naishu", "naigou", "naidan", "naiji", or "custom:<dir>"
     bool autoThrowAfterEat = false;
     bool autoStroll = true;
     bool runAwayAfterEat = false;
@@ -474,18 +478,39 @@ class Pet : Form
         "开启「逗宠模式」我就能满屏幕追着你跑～"
     };
 
-    static readonly string[] NaishuIdleLines = new string[] {
-        "吱吱～本鼠今天也很乖哦！",
-        "有没有奶酪味的小文件给我啃一口？",
-        "大耳朵都竖起来了！在听你摸鱼呢～",
-        "丢个虚拟小零食给我吃嘛，吱～"
+    static readonly string[] NaifenIdleLines = new string[] {
+        "粉嫩嫩的奶粉报到！有没有垃圾文件喂我～",
+        "虽然变粉了，吞起废文件来一样一口闷！",
+        "粉色才是真绝色，摸头会有惊喜哦～",
+        "桌面好乱呀，丢个小饼干或垃圾文件过来吧！"
     };
 
-    static readonly string[] RedNaiwaIdleLines = new string[] {
-        "哼！别惹本红蛙！有什么垃圾赶紧端上来！",
-        "看着桌面这么乱本红蛙就火大！快喂我！",
-        "再不动鼠标，本红蛙可要自己找文件啃了！",
-        "暴躁归暴躁，干饭和删文件我是专业的！"
+    static readonly string[] NaishuIdleLines = new string[] {
+        "Hello～本奶鼠今天也很乖哦！",
+        "吱吱！有没有奶酪味的小文件给我啃一口？",
+        "丢个虚拟小零食给我吃嘛，Hello～",
+        "两只大耳朵竖起来，偷听你摸鱼呢～"
+    };
+
+    static readonly string[] NaigouIdleLines = new string[] {
+        "汪！本奶狗准备就绪，随时护驾干饭！",
+        "汪汪！桌面上那坨没用的文件该清理啦～",
+        "丢根骨头或小饼干给奶狗啃嘛～",
+        "开心到原地笑眯眼！汪～"
+    };
+
+    static readonly string[] NaidanIdleLines = new string[] {
+        "安迪～♪ 奶蛋正在努力充电中…",
+        "安迪！喂我个文件说不定会晃一晃哦～",
+        "圆滚滚的奶蛋今天也要帮你清空废文件～",
+        "安迪～丢个小零食来看看我张嘴吧！"
+    };
+
+    static readonly string[] NaijiIdleLines = new string[] {
+        "咯咯哒～本奶鸡闪亮登场！",
+        "红鸡冠都要气立起来了，桌面还不快收拾～",
+        "咯咯！有没有多余的截图或缓存文件喂我？",
+        "今天也要元气满满地咯咯打鸣干饭！"
     };
 
     public Pet(string[] args)
@@ -547,28 +572,31 @@ class Pet : Form
             imgDances[i] = LoadOptionalImg("dance" + (i + 1) + ".png", imgLaughs[i % 6]);
 
         imgNaishuIdle = LoadOptionalImg("naishu_idle.png", imgIdle);
-        imgNaishuBlink = LoadOptionalImg("naishu_blink.png", imgNaishuIdle);
-        imgNaishuFront = LoadOptionalImg("naishu_front.png", imgNaishuIdle);
-        imgNaishuLook = LoadOptionalImg("naishu_look.png", imgNaishuFront);
-        imgNaishuSad = LoadOptionalImg("naishu_sad.png", imgNaishuIdle);
-        imgNaishuRest = LoadOptionalImg("naishu_rest.png", imgNaishuIdle);
-        imgNaishuPoint = LoadOptionalImg("naishu_point.png", imgNaishuFront);
+        imgNaishuHello = LoadOptionalImg("naishu_hello.png", imgNaishuIdle);
         for (int i = 0; i < 6; i++)
-            imgNaishuRuns[i] = LoadOptionalImg("naishu_run" + (i + 1) + ".png", imgNaishuIdle);
-        for (int i = 0; i < 4; i++)
-            imgNaishuWaves[i] = LoadOptionalImg("naishu_wave" + (i + 1) + ".png", imgNaishuFront);
-        for (int i = 0; i < 4; i++)
-            imgNaishuJumps[i] = LoadOptionalImg("naishu_jump" + (i + 1) + ".png", imgNaishuFront);
+            imgNaishuActs[i] = LoadOptionalImg("naishu_act" + (i + 1) + ".png", imgNaishuIdle);
 
-        ColorMatrix cmRed = new ColorMatrix(new float[][] {
-            new float[] { 1.08f, -0.35f, -0.20f, 0f, 0f },
-            new float[] { 0.06f,  0.90f,  0.10f, 0f, 0f },
-            new float[] { 0.04f,  0.35f,  1.00f, 0f, 0f },
-            new float[] { 0f,     0f,     0f,    1f, 0f },
-            new float[] { 0.04f, -0.02f,  0f,    0f, 1f }
+        imgNaigouIdle = LoadOptionalImg("naigou_idle.png", imgIdle);
+        for (int i = 0; i < 6; i++)
+            imgNaigouActs[i] = LoadOptionalImg("naigou_act" + (i + 1) + ".png", imgNaigouIdle);
+
+        imgNaidanIdle = LoadOptionalImg("naidan_idle.png", imgIdle);
+        for (int i = 0; i < 6; i++)
+            imgNaidanActs[i] = LoadOptionalImg("naidan_act" + (i + 1) + ".png", imgNaidanIdle);
+
+        imgNaijiIdle = LoadOptionalImg("naiji_idle.png", imgIdle);
+        for (int i = 0; i < 6; i++)
+            imgNaijiActs[i] = LoadOptionalImg("naiji_act" + (i + 1) + ".png", imgNaijiIdle);
+
+        ColorMatrix cmPink = new ColorMatrix(new float[][] {
+            new float[] { 0.85f, 0.04f, 0.34f, 0f, 0f },
+            new float[] { 0.08f, 0.64f, 0.22f, 0f, 0f },
+            new float[] { 0.07f, 0.32f, 0.44f, 0f, 0f },
+            new float[] { 0f,    0f,    0f,    1f, 0f },
+            new float[] { 0f,    0f,    0f,    0f, 1f }
         });
-        redNaiwaAttrs = new ImageAttributes();
-        redNaiwaAttrs.SetColorMatrix(cmRed);
+        naifenAttrs = new ImageAttributes();
+        naifenAttrs.SetColorMatrix(cmPink);
 
         RebuildFonts();
 
@@ -582,7 +610,9 @@ class Pet : Form
             sdSlurp = LoadSnd("slurp.wav");
             sdBurp = LoadSnd("burp.wav");
             sdNaishuVoice = LoadSnd("naishu_voice.wav");
-            sdNaishuLaugh = LoadSnd("naishu_laugh.wav");
+            sdNaigouVoice = LoadSnd("naigou_voice.wav");
+            sdNaidanVoice = LoadSnd("naidan_voice.wav");
+            sdNaijiVoice = LoadSnd("naiji_voice.wav");
         }
         catch { }
 
@@ -670,16 +700,15 @@ class Pet : Form
             DisposeBmpArray(imgThinks);
             DisposeBmpArray(imgDances);
             DisposeBmp(ref imgNaishuIdle);
-            DisposeBmp(ref imgNaishuBlink);
-            DisposeBmp(ref imgNaishuFront);
-            DisposeBmp(ref imgNaishuLook);
-            DisposeBmp(ref imgNaishuSad);
-            DisposeBmp(ref imgNaishuRest);
-            DisposeBmp(ref imgNaishuPoint);
-            DisposeBmpArray(imgNaishuRuns);
-            DisposeBmpArray(imgNaishuWaves);
-            DisposeBmpArray(imgNaishuJumps);
-            if (redNaiwaAttrs != null) { redNaiwaAttrs.Dispose(); redNaiwaAttrs = null; }
+            DisposeBmp(ref imgNaishuHello);
+            DisposeBmpArray(imgNaishuActs);
+            DisposeBmp(ref imgNaigouIdle);
+            DisposeBmpArray(imgNaigouActs);
+            DisposeBmp(ref imgNaidanIdle);
+            DisposeBmpArray(imgNaidanActs);
+            DisposeBmp(ref imgNaijiIdle);
+            DisposeBmpArray(imgNaijiActs);
+            if (naifenAttrs != null) { naifenAttrs.Dispose(); naifenAttrs = null; }
             foreach (CustomRoleSet rs in customRoles.Values) rs.DisposeAll();
             customRoles.Clear();
 
@@ -691,7 +720,9 @@ class Pet : Form
             DisposeSnd(ref sdSlurp);
             DisposeSnd(ref sdBurp);
             DisposeSnd(ref sdNaishuVoice);
-            DisposeSnd(ref sdNaishuLaugh);
+            DisposeSnd(ref sdNaigouVoice);
+            DisposeSnd(ref sdNaidanVoice);
+            DisposeSnd(ref sdNaijiVoice);
         }
         base.Dispose(disposing);
     }
@@ -779,7 +810,11 @@ class Pet : Form
                     chaseMouseMode = Convert.ToInt32(rk.GetValue("chaseMouseMode", 0)) == 1;
                     waterReminderEnabled = Convert.ToInt32(rk.GetValue("waterReminder", 0)) == 1;
                     object rv = rk.GetValue("activeRole", "naiwa");
-                    if (rv != null && rv.ToString().Length > 0) activeRole = rv.ToString();
+                    if (rv != null && rv.ToString().Length > 0)
+                    {
+                        activeRole = rv.ToString();
+                        if (activeRole == "red_naiwa") activeRole = "naifen";
+                    }
                     string todayStr = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
                     object dv = rk.GetValue("statsDate", todayStr);
                     statsDate = (dv != null) ? dv.ToString() : todayStr;
@@ -1468,7 +1503,13 @@ class Pet : Form
                     if (el >= 1350)
                     {
                         ReturnToIdleWithStare();
-                        ShowTempBubble(activeRole == "naishu" ? "吱吱！芝士就是力量～真香！" : (activeRole == "red_naiwa" ? "哼！小饼干勉强及格，下次来个大文件！" : "啊呜！真香～不用删文件也能干饭！"), 2200);
+                        string snackMsg = "啊呜！真香～不用删文件也能干饭！";
+                        if (activeRole == "naishu") snackMsg = "Hello！芝士就是力量～真香！";
+                        else if (activeRole == "naigou") snackMsg = "汪汪！小饼干一口炫完，太香啦！";
+                        else if (activeRole == "naidan") snackMsg = "安迪～奶蛋吃饱饱更圆润啦！";
+                        else if (activeRole == "naiji") snackMsg = "咯咯哒！小饼干真香，干劲满满！";
+                        else if (activeRole == "naifen") snackMsg = "唔～粉色小饼干甜滋滋的，超满足！";
+                        ShowTempBubble(snackMsg, 2200);
                         return;
                     }
                     redraw = true;
@@ -2267,8 +2308,11 @@ class Pet : Form
         ToolStripMenuItem roleRoot = new ToolStripMenuItem("切换家族角色");
         RefreshCustomRoles();
         AddRoleMenuItem(roleRoot, "奶蛙（经典原版）", "naiwa");
-        AddRoleMenuItem(roleRoot, "奶鼠（萌鼠原声版）", "naishu");
-        AddRoleMenuItem(roleRoot, "暴躁红奶蛙（彩蛋）", "red_naiwa");
+        AddRoleMenuItem(roleRoot, "奶粉（粉色奶蛙）", "naifen");
+        AddRoleMenuItem(roleRoot, "奶鼠（奶家原版）", "naishu");
+        AddRoleMenuItem(roleRoot, "奶狗（奶家原版）", "naigou");
+        AddRoleMenuItem(roleRoot, "奶蛋（奶家原版）", "naidan");
+        AddRoleMenuItem(roleRoot, "奶鸡（奶家原版）", "naiji");
         foreach (string cname in customRoles.Keys)
             AddRoleMenuItem(roleRoot, "自定义：" + cname, "custom:" + cname);
         roleRoot.DropDownItems.Add(new ToolStripSeparator());
@@ -3078,10 +3122,10 @@ class Pet : Form
 
     void DrawRoleImage(Graphics g, Image img, RectangleF dst)
     {
-        if (activeRole == "red_naiwa" && redNaiwaAttrs != null)
+        if (activeRole == "naifen" && naifenAttrs != null)
         {
             PointF[] pts = new PointF[] { new PointF(dst.Left, dst.Top), new PointF(dst.Right, dst.Top), new PointF(dst.Left, dst.Bottom) };
-            g.DrawImage(img, pts, new RectangleF(0, 0, img.Width, img.Height), GraphicsUnit.Pixel, redNaiwaAttrs);
+            g.DrawImage(img, pts, new RectangleF(0, 0, img.Width, img.Height), GraphicsUnit.Pixel, naifenAttrs);
         }
         else
         {
@@ -3089,46 +3133,62 @@ class Pet : Form
         }
     }
 
+    Image SelectSimpleRoleFrame(Image idleImg, Image[] actImgs, Image waveOverride)
+    {
+        switch (st)
+        {
+            case St.Idle:
+                if (isChasingMouse || (strollStepsLeft > 0 && !IsCursorOverFrog())) return actImgs[(tickN / 5) % actImgs.Length];
+                return idleImg;
+            case St.SummonWalk:
+            case St.RunAway:
+            case St.Dance:
+            case St.Clap:
+            case St.Laugh:
+            case St.Throw:
+            case St.Eat:
+            case St.Deleting:
+            case St.Chew:
+            case St.Burp:
+            case St.Snack:
+                return actImgs[(tickN / 5) % actImgs.Length];
+            case St.SummonGreet:
+                return (waveOverride != null && Elapsed() < 260) ? waveOverride : actImgs[((int)(Elapsed() / 130)) % actImgs.Length];
+            case St.Wave:
+            case St.Peace:
+                return (waveOverride != null) ? waveOverride : actImgs[(tickN / 5) % actImgs.Length];
+            case St.Think:
+            case St.Dialog:
+            case St.Confirm:
+                return (waveOverride != null) ? waveOverride : idleImg;
+            default:
+                return idleImg;
+        }
+    }
+
     Image MapImageForActiveRole(Image rawImg, ref bool drawEyes, bool flipX)
     {
-        if (activeRole == "naiwa" || activeRole == "red_naiwa") return rawImg;
+        if (activeRole == "naiwa" || activeRole == "naifen") return rawImg;
 
         if (activeRole == "naishu")
         {
             drawEyes = false;
-            if (dragging && moved) return imgNaishuJumps[(tickN / 4) % 4];
-            switch (st)
-            {
-                case St.Idle:
-                    if (isChasingMouse || (strollStepsLeft > 0 && !IsCursorOverFrog())) return imgNaishuRuns[(tickN / 3) % 6];
-                    if (isBlinking) return imgNaishuBlink;
-                    if (lookMode == 1 || lookMode == 2) return imgNaishuFront;
-                    if (lookMode == 3) return imgNaishuLook;
-                    return imgNaishuIdle;
-                case St.SummonWalk:
-                case St.RunAway: return imgNaishuRuns[(tickN / 3) % 6];
-                case St.SummonGreet: return (Elapsed() < 260) ? imgNaishuFront : imgNaishuJumps[((int)(Elapsed() / 130)) % 4];
-                case St.Wave:
-                case St.Peace: return imgNaishuWaves[(tickN / 5) % 4];
-                case St.Clap:
-                case St.Dance:
-                case St.Laugh:
-                case St.Throw: return imgNaishuJumps[(tickN / 4) % 4];
-                case St.Think:
-                case St.Dialog:
-                case St.Confirm: return imgNaishuPoint;
-                case St.Eat:
-                case St.Deleting:
-                case St.Chew:
-                case St.Burp:
-                case St.Snack: return imgNaishuJumps[(tickN / 5) % 4];
-                case St.Rest: return imgNaishuRest;
-                case St.Sad:
-                case St.Cry:
-                case St.DropFall: return imgNaishuSad;
-                case St.Peek: return imgNaishuLook;
-            }
-            return imgNaishuIdle;
+            return SelectSimpleRoleFrame(imgNaishuIdle, imgNaishuActs, imgNaishuHello);
+        }
+        if (activeRole == "naigou")
+        {
+            drawEyes = false;
+            return SelectSimpleRoleFrame(imgNaigouIdle, imgNaigouActs, null);
+        }
+        if (activeRole == "naidan")
+        {
+            drawEyes = false;
+            return SelectSimpleRoleFrame(imgNaidanIdle, imgNaidanActs, null);
+        }
+        if (activeRole == "naiji")
+        {
+            drawEyes = false;
+            return SelectSimpleRoleFrame(imgNaijiIdle, imgNaijiActs, null);
         }
 
         if (activeRole.StartsWith("custom:"))
@@ -3167,7 +3227,10 @@ class Pet : Form
 
     void PlayRoleLaugh()
     {
-        if (activeRole == "naishu" && sdNaishuLaugh != null) { Play(sdNaishuLaugh); return; }
+        if (activeRole == "naishu" && sdNaishuVoice != null) { Play(sdNaishuVoice); return; }
+        if (activeRole == "naigou" && sdNaigouVoice != null) { Play(sdNaigouVoice); return; }
+        if (activeRole == "naidan" && sdNaidanVoice != null) { Play(sdNaidanVoice); return; }
+        if (activeRole == "naiji" && sdNaijiVoice != null) { Play(sdNaijiVoice); return; }
         if (activeRole.StartsWith("custom:"))
         {
             CustomRoleSet crs;
@@ -3183,6 +3246,9 @@ class Pet : Form
     void PlayRoleGreet()
     {
         if (activeRole == "naishu" && sdNaishuVoice != null) { Play(sdNaishuVoice); return; }
+        if (activeRole == "naigou" && sdNaigouVoice != null) { Play(sdNaigouVoice); return; }
+        if (activeRole == "naidan" && sdNaidanVoice != null) { Play(sdNaidanVoice); return; }
+        if (activeRole == "naiji" && sdNaijiVoice != null) { Play(sdNaijiVoice); return; }
         if (activeRole.StartsWith("custom:"))
         {
             CustomRoleSet crs;
@@ -3197,17 +3263,26 @@ class Pet : Form
 
     string GetRoleStartupGreeting()
     {
+        if (activeRole == "naifen")
+            return "粉嫩嫩的奶粉报到！看哪个文件不顺眼，\n喂给我照样一口闷掉！";
         if (activeRole == "naishu")
-            return "吱吱～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～";
-        if (activeRole == "red_naiwa")
-            return "暴躁红奶蛙报到！看哪个文件不顺眼，\n赶紧喂我一口吞掉它！";
+            return "Hello～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～";
+        if (activeRole == "naigou")
+            return "汪汪！奶狗报到！\n桌上有废文件的话随时交给我啃掉～";
+        if (activeRole == "naidan")
+            return "安迪～奶蛋咕噜噜滚出来啦！\n喂我废文件或小零食陪你摸鱼～";
+        if (activeRole == "naiji")
+            return "咯咯哒！奶鸡元气报到！\n有不要的文件快丢给我清理掉吧～";
         return "本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键可切换奶娃家族角色！";
     }
 
     string GetRandomIdleLine()
     {
+        if (activeRole == "naifen") return NaifenIdleLines[rng.Next(NaifenIdleLines.Length)];
         if (activeRole == "naishu") return NaishuIdleLines[rng.Next(NaishuIdleLines.Length)];
-        if (activeRole == "red_naiwa") return RedNaiwaIdleLines[rng.Next(RedNaiwaIdleLines.Length)];
+        if (activeRole == "naigou") return NaigouIdleLines[rng.Next(NaigouIdleLines.Length)];
+        if (activeRole == "naidan") return NaidanIdleLines[rng.Next(NaidanIdleLines.Length)];
+        if (activeRole == "naiji") return NaijiIdleLines[rng.Next(NaijiIdleLines.Length)];
         return IdleLines[rng.Next(IdleLines.Length)];
     }
 

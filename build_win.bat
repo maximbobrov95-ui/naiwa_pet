@@ -71,26 +71,34 @@ if not exist dist mkdir dist
   /resource:assets\dance5.png,dance5.png ^
   /resource:assets\dance6.png,dance6.png ^
   /resource:assets\naishu_idle.png,naishu_idle.png ^
-  /resource:assets\naishu_blink.png,naishu_blink.png ^
-  /resource:assets\naishu_front.png,naishu_front.png ^
-  /resource:assets\naishu_look.png,naishu_look.png ^
-  /resource:assets\naishu_sad.png,naishu_sad.png ^
-  /resource:assets\naishu_rest.png,naishu_rest.png ^
-  /resource:assets\naishu_point.png,naishu_point.png ^
-  /resource:assets\naishu_run1.png,naishu_run1.png ^
-  /resource:assets\naishu_run2.png,naishu_run2.png ^
-  /resource:assets\naishu_run3.png,naishu_run3.png ^
-  /resource:assets\naishu_run4.png,naishu_run4.png ^
-  /resource:assets\naishu_run5.png,naishu_run5.png ^
-  /resource:assets\naishu_run6.png,naishu_run6.png ^
-  /resource:assets\naishu_wave1.png,naishu_wave1.png ^
-  /resource:assets\naishu_wave2.png,naishu_wave2.png ^
-  /resource:assets\naishu_wave3.png,naishu_wave3.png ^
-  /resource:assets\naishu_wave4.png,naishu_wave4.png ^
-  /resource:assets\naishu_jump1.png,naishu_jump1.png ^
-  /resource:assets\naishu_jump2.png,naishu_jump2.png ^
-  /resource:assets\naishu_jump3.png,naishu_jump3.png ^
-  /resource:assets\naishu_jump4.png,naishu_jump4.png ^
+  /resource:assets\naishu_hello.png,naishu_hello.png ^
+  /resource:assets\naishu_act1.png,naishu_act1.png ^
+  /resource:assets\naishu_act2.png,naishu_act2.png ^
+  /resource:assets\naishu_act3.png,naishu_act3.png ^
+  /resource:assets\naishu_act4.png,naishu_act4.png ^
+  /resource:assets\naishu_act5.png,naishu_act5.png ^
+  /resource:assets\naishu_act6.png,naishu_act6.png ^
+  /resource:assets\naigou_idle.png,naigou_idle.png ^
+  /resource:assets\naigou_act1.png,naigou_act1.png ^
+  /resource:assets\naigou_act2.png,naigou_act2.png ^
+  /resource:assets\naigou_act3.png,naigou_act3.png ^
+  /resource:assets\naigou_act4.png,naigou_act4.png ^
+  /resource:assets\naigou_act5.png,naigou_act5.png ^
+  /resource:assets\naigou_act6.png,naigou_act6.png ^
+  /resource:assets\naidan_idle.png,naidan_idle.png ^
+  /resource:assets\naidan_act1.png,naidan_act1.png ^
+  /resource:assets\naidan_act2.png,naidan_act2.png ^
+  /resource:assets\naidan_act3.png,naidan_act3.png ^
+  /resource:assets\naidan_act4.png,naidan_act4.png ^
+  /resource:assets\naidan_act5.png,naidan_act5.png ^
+  /resource:assets\naidan_act6.png,naidan_act6.png ^
+  /resource:assets\naiji_idle.png,naiji_idle.png ^
+  /resource:assets\naiji_act1.png,naiji_act1.png ^
+  /resource:assets\naiji_act2.png,naiji_act2.png ^
+  /resource:assets\naiji_act3.png,naiji_act3.png ^
+  /resource:assets\naiji_act4.png,naiji_act4.png ^
+  /resource:assets\naiji_act5.png,naiji_act5.png ^
+  /resource:assets\naiji_act6.png,naiji_act6.png ^
   /resource:assets\baji.wav,baji.wav ^
   /resource:assets\gulp.wav,gulp.wav ^
   /resource:assets\laugh.wav,laugh.wav ^
@@ -99,7 +107,9 @@ if not exist dist mkdir dist
   /resource:assets\slurp.wav,slurp.wav ^
   /resource:assets\burp.wav,burp.wav ^
   /resource:assets\naishu_voice.wav,naishu_voice.wav ^
-  /resource:assets\naishu_laugh.wav,naishu_laugh.wav ^
+  /resource:assets\naigou_voice.wav,naigou_voice.wav ^
+  /resource:assets\naidan_voice.wav,naidan_voice.wav ^
+  /resource:assets\naiji_voice.wav,naiji_voice.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (

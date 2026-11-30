@@ -98,18 +98,39 @@ final class PetView: NSView {
         "开启「逗宠模式」我就能满屏幕追着你跑～"
     ]
 
-    private static let naishuIdleLines = [
-        "吱吱～本鼠今天也很乖哦！",
-        "有没有奶酪味的小文件给我啃一口？",
-        "大耳朵都竖起来了！在听你摸鱼呢～",
-        "丢个虚拟小零食给我吃嘛，吱～"
+    private static let naifenIdleLines = [
+        "粉嫩嫩的奶粉报到！有没有垃圾文件喂我～",
+        "虽然变粉了，吞起废文件来一样一口闷！",
+        "粉色才是真绝色，摸头会有惊喜哦～",
+        "桌面好乱呀，丢个小饼干或垃圾文件过来吧！"
     ]
 
-    private static let redNaiwaIdleLines = [
-        "哼！别惹本红蛙！有什么垃圾赶紧端上来！",
-        "看着桌面这么乱本红蛙就火大！快喂我！",
-        "再不动鼠标，本红蛙可要自己找文件啃了！",
-        "暴躁归暴躁，干饭和删文件我是专业的！"
+    private static let naishuIdleLines = [
+        "Hello～本奶鼠今天也很乖哦！",
+        "吱吱！有没有奶酪味的小文件给我啃一口？",
+        "丢个虚拟小零食给我吃嘛，Hello～",
+        "两只大耳朵竖起来，偷听你摸鱼呢～"
+    ]
+
+    private static let naigouIdleLines = [
+        "汪！本奶狗准备就绪，随时护驾干饭！",
+        "汪汪！桌面上那坨没用的文件该清理啦～",
+        "丢根骨头或小饼干给奶狗啃嘛～",
+        "开心到原地笑眯眼！汪～"
+    ]
+
+    private static let naidanIdleLines = [
+        "安迪～♪ 奶蛋正在努力充电中…",
+        "安迪！喂我个文件说不定会晃一晃哦～",
+        "圆滚滚的奶蛋今天也要帮你清空废文件～",
+        "安迪～丢个小零食来看看我张嘴吧！"
+    ]
+
+    private static let naijiIdleLines = [
+        "咯咯哒～本奶鸡闪亮登场！",
+        "红鸡冠都要气立起来了，桌面还不快收拾～",
+        "咯咯！有没有多余的截图或缓存文件喂我？",
+        "今天也要元气满满地咯咯打鸣干饭！"
     ]
 
     private var imgIdle: NSImage!
@@ -135,17 +156,16 @@ final class PetView: NSView {
     private var imgThinks: [NSImage] = []
     private var imgDances: [NSImage] = []
     private var imgNaishuIdle: NSImage!
-    private var imgNaishuBlink: NSImage!
-    private var imgNaishuFront: NSImage!
-    private var imgNaishuLook: NSImage!
-    private var imgNaishuSad: NSImage!
-    private var imgNaishuRest: NSImage!
-    private var imgNaishuPoint: NSImage!
-    private var imgNaishuRuns: [NSImage] = []
-    private var imgNaishuWaves: [NSImage] = []
-    private var imgNaishuJumps: [NSImage] = []
+    private var imgNaishuHello: NSImage!
+    private var imgNaishuActs: [NSImage] = []
+    private var imgNaigouIdle: NSImage!
+    private var imgNaigouActs: [NSImage] = []
+    private var imgNaidanIdle: NSImage!
+    private var imgNaidanActs: [NSImage] = []
+    private var imgNaijiIdle: NSImage!
+    private var imgNaijiActs: [NSImage] = []
     private var idleBitmapRep: NSBitmapImageRep?
-    private var redImageCache: [ObjectIdentifier: NSImage] = [:]
+    private var pinkImageCache: [ObjectIdentifier: NSImage] = [:]
     private var customRoles: [String: CustomRoleSet] = [:]
 
     private var sdBaji: NSSound?
@@ -156,7 +176,9 @@ final class PetView: NSView {
     private var sdSlurp: NSSound?
     private var sdBurp: NSSound?
     private var sdNaishuVoice: NSSound?
-    private var sdNaishuLaugh: NSSound?
+    private var sdNaigouVoice: NSSound?
+    private var sdNaidanVoice: NSSound?
+    private var sdNaijiVoice: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -252,7 +274,10 @@ final class PetView: NSView {
     private var totalFreedBytes: Int64 = 0
 
     private var activeRole: String {
-        get { UserDefaults.standard.string(forKey: activeRoleKey) ?? "naiwa" }
+        get {
+            let v = UserDefaults.standard.string(forKey: activeRoleKey) ?? "naiwa"
+            return (v == "red_naiwa") ? "naifen" : v
+        }
         set { UserDefaults.standard.set(newValue, forKey: activeRoleKey) }
     }
 
@@ -374,15 +399,17 @@ final class PetView: NSView {
         imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
 
         imgNaishuIdle = loadOptionalImage("naishu_idle", ext: "png", fallback: imgIdle)
-        imgNaishuBlink = loadOptionalImage("naishu_blink", ext: "png", fallback: imgNaishuIdle)
-        imgNaishuFront = loadOptionalImage("naishu_front", ext: "png", fallback: imgNaishuIdle)
-        imgNaishuLook = loadOptionalImage("naishu_look", ext: "png", fallback: imgNaishuFront)
-        imgNaishuSad = loadOptionalImage("naishu_sad", ext: "png", fallback: imgNaishuIdle)
-        imgNaishuRest = loadOptionalImage("naishu_rest", ext: "png", fallback: imgNaishuIdle)
-        imgNaishuPoint = loadOptionalImage("naishu_point", ext: "png", fallback: imgNaishuFront)
-        imgNaishuRuns = (1...6).map { loadOptionalImage("naishu_run\($0)", ext: "png", fallback: imgNaishuIdle) }
-        imgNaishuWaves = (1...4).map { loadOptionalImage("naishu_wave\($0)", ext: "png", fallback: imgNaishuFront) }
-        imgNaishuJumps = (1...4).map { loadOptionalImage("naishu_jump\($0)", ext: "png", fallback: imgNaishuFront) }
+        imgNaishuHello = loadOptionalImage("naishu_hello", ext: "png", fallback: imgNaishuIdle)
+        imgNaishuActs = (1...6).map { loadOptionalImage("naishu_act\($0)", ext: "png", fallback: imgNaishuIdle) }
+
+        imgNaigouIdle = loadOptionalImage("naigou_idle", ext: "png", fallback: imgIdle)
+        imgNaigouActs = (1...6).map { loadOptionalImage("naigou_act\($0)", ext: "png", fallback: imgNaigouIdle) }
+
+        imgNaidanIdle = loadOptionalImage("naidan_idle", ext: "png", fallback: imgIdle)
+        imgNaidanActs = (1...6).map { loadOptionalImage("naidan_act\($0)", ext: "png", fallback: imgNaidanIdle) }
+
+        imgNaijiIdle = loadOptionalImage("naiji_idle", ext: "png", fallback: imgIdle)
+        imgNaijiActs = (1...6).map { loadOptionalImage("naiji_act\($0)", ext: "png", fallback: imgNaijiIdle) }
 
         if let tiff = imgIdle.tiffRepresentation {
             idleBitmapRep = NSBitmapImageRep(data: tiff)
@@ -396,7 +423,9 @@ final class PetView: NSView {
         sdSlurp = loadSound("slurp", ext: "wav")
         sdBurp = loadSound("burp", ext: "wav")
         sdNaishuVoice = loadSound("naishu_voice", ext: "wav")
-        sdNaishuLaugh = loadSound("naishu_laugh", ext: "wav")
+        sdNaigouVoice = loadSound("naigou_voice", ext: "wav")
+        sdNaidanVoice = loadSound("naidan_voice", ext: "wav")
+        sdNaijiVoice = loadSound("naiji_voice", ext: "wav")
 
         loadPersistedStats()
         ensureCharactersDirReadme()
@@ -912,7 +941,15 @@ open -a "$APP_PATH" "$@"
             }
             if el >= 1350 {
                 returnToIdleWithStare()
-                let msg = activeRole == "naishu" ? "吱吱！芝士就是力量～真香！" : (activeRole == "red_naiwa" ? "哼！小饼干勉强及格，下次来个大文件！" : "啊呜！真香～不用删文件也能干饭！")
+                let msg: String
+                switch activeRole {
+                case "naishu": msg = "Hello！芝士就是力量～真香！"
+                case "naigou": msg = "汪汪！小饼干一口炫完，太香啦！"
+                case "naidan": msg = "安迪～奶蛋吃饱饱更圆润啦！"
+                case "naiji": msg = "咯咯哒！小饼干真香，干劲满满！"
+                case "naifen": msg = "唔～粉色小饼干甜滋滋的，超满足！"
+                default: msg = "啊呜！真香～不用删文件也能干饭！"
+                }
                 showTemporaryBubble(msg, durationMs: 2200)
                 return
             }
@@ -1787,8 +1824,11 @@ open -a "$APP_PATH" "$@"
         roleSub.autoenablesItems = false
         refreshCustomRoles()
         addRoleMenuItem(roleSub, label: "奶蛙（经典原版）", roleKey: "naiwa")
-        addRoleMenuItem(roleSub, label: "奶鼠（萌鼠原声版）", roleKey: "naishu")
-        addRoleMenuItem(roleSub, label: "暴躁红奶蛙（彩蛋）", roleKey: "red_naiwa")
+        addRoleMenuItem(roleSub, label: "奶粉（粉色奶蛙）", roleKey: "naifen")
+        addRoleMenuItem(roleSub, label: "奶鼠（奶家原版）", roleKey: "naishu")
+        addRoleMenuItem(roleSub, label: "奶狗（奶家原版）", roleKey: "naigou")
+        addRoleMenuItem(roleSub, label: "奶蛋（奶家原版）", roleKey: "naidan")
+        addRoleMenuItem(roleSub, label: "奶鸡（奶家原版）", roleKey: "naiji")
         for cname in customRoles.keys.sorted() {
             addRoleMenuItem(roleSub, label: "自定义：\(cname)", roleKey: "custom:\(cname)")
         }
@@ -2482,7 +2522,7 @@ open -a "$APP_PATH" "$@"
                 img = imgSad
             case .peek:
                 var dummyEyes = false
-                let peekImg = redNaiwaImage(for: mapImageForActiveRole(imgPeek, drawEyes: &dummyEyes))
+                let peekImg = naifenImage(for: mapImageForActiveRole(imgPeek, drawEyes: &dummyEyes))
                 let dst = NSRect(x: winWidth - size, y: frogBottom - size, width: size, height: size)
                 peekImg.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
                 return
@@ -2522,7 +2562,7 @@ open -a "$APP_PATH" "$@"
         }
 
         img = mapImageForActiveRole(img, drawEyes: &drawEyes)
-        img = redNaiwaImage(for: img)
+        img = naifenImage(for: img)
 
         if st == .throwOut {
             let cx = winWidth / 2.0
@@ -2642,10 +2682,10 @@ open -a "$APP_PATH" "$@"
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func redNaiwaImage(for rawImg: NSImage) -> NSImage {
-        guard activeRole == "red_naiwa" else { return rawImg }
+    private func naifenImage(for rawImg: NSImage) -> NSImage {
+        guard activeRole == "naifen" else { return rawImg }
         let key = ObjectIdentifier(rawImg)
-        if let cached = redImageCache[key] { return cached }
+        if let cached = pinkImageCache[key] { return cached }
         guard let cg = rawImg.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return rawImg }
         let w = cg.width
         let h = cg.height
@@ -2672,42 +2712,58 @@ open -a "$APP_PATH" "$@"
             let r = Double(buf[i]) / fa
             let g = Double(buf[i + 1]) / fa
             let b = Double(buf[i + 2]) / fa
-            let nr = min(1.0, max(0.0, 1.08 * r + 0.06 * g + 0.04 * b + 0.04))
-            let ng = min(1.0, max(0.0, -0.35 * r + 0.90 * g + 0.35 * b - 0.02))
-            let nb = min(1.0, max(0.0, -0.20 * r + 0.10 * g + 1.00 * b))
+            let nr = min(1.0, max(0.0, 0.85 * r + 0.08 * g + 0.07 * b))
+            let ng = min(1.0, max(0.0, 0.04 * r + 0.64 * g + 0.32 * b))
+            let nb = min(1.0, max(0.0, 0.34 * r + 0.22 * g + 0.44 * b))
             buf[i] = UInt8((nr * fa).rounded())
             buf[i + 1] = UInt8((ng * fa).rounded())
             buf[i + 2] = UInt8((nb * fa).rounded())
         }
         guard let outCg = ctx.makeImage() else { return rawImg }
         let tinted = NSImage(cgImage: outCg, size: rawImg.size)
-        redImageCache[key] = tinted
+        pinkImageCache[key] = tinted
         return tinted
     }
 
+    private func selectSimpleRoleFrame(idleImg: NSImage, actImgs: [NSImage], waveOverride: NSImage?) -> NSImage {
+        switch st {
+        case .idle:
+            if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) {
+                return actImgs[(tickN / 5) % actImgs.count]
+            }
+            return idleImg
+        case .summonWalk, .runAway, .dance, .clap, .laugh, .throwOut, .eat, .deleting, .chew, .burp, .snack:
+            return actImgs[(tickN / 5) % actImgs.count]
+        case .summonGreet:
+            if let wave = waveOverride, elapsedMs() < 260 { return wave }
+            return actImgs[(Int(elapsedMs() / 130.0)) % actImgs.count]
+        case .wave, .peace:
+            return waveOverride ?? actImgs[(tickN / 5) % actImgs.count]
+        case .think, .dialog, .confirm:
+            return waveOverride ?? idleImg
+        default:
+            return idleImg
+        }
+    }
+
     private func mapImageForActiveRole(_ rawImg: NSImage, drawEyes: inout Bool) -> NSImage {
-        if activeRole == "naiwa" || activeRole == "red_naiwa" { return rawImg }
+        if activeRole == "naiwa" || activeRole == "naifen" { return rawImg }
 
         if activeRole == "naishu" {
             drawEyes = false
-            if dragging && moved { return imgNaishuJumps[(tickN / 4) % 4] }
-            switch st {
-            case .idle:
-                if isChasingMouse || (strollStepsLeft > 0 && !isCursorOverFrog()) { return imgNaishuRuns[(tickN / 3) % 6] }
-                if isBlinking { return imgNaishuBlink }
-                if lookMode == 1 || lookMode == 2 { return imgNaishuFront }
-                if lookMode == 3 { return imgNaishuLook }
-                return imgNaishuIdle
-            case .summonWalk, .runAway: return imgNaishuRuns[(tickN / 3) % 6]
-            case .summonGreet: return (elapsedMs() < 260) ? imgNaishuFront : imgNaishuJumps[(Int(elapsedMs() / 130.0)) % 4]
-            case .wave, .peace: return imgNaishuWaves[(tickN / 5) % 4]
-            case .clap, .dance, .laugh, .throwOut: return imgNaishuJumps[(tickN / 4) % 4]
-            case .think, .dialog, .confirm: return imgNaishuPoint
-            case .eat, .deleting, .chew, .burp, .snack: return imgNaishuJumps[(tickN / 5) % 4]
-            case .rest: return imgNaishuRest
-            case .sad, .cry, .dropFall: return imgNaishuSad
-            case .peek: return imgNaishuLook
-            }
+            return selectSimpleRoleFrame(idleImg: imgNaishuIdle, actImgs: imgNaishuActs, waveOverride: imgNaishuHello)
+        }
+        if activeRole == "naigou" {
+            drawEyes = false
+            return selectSimpleRoleFrame(idleImg: imgNaigouIdle, actImgs: imgNaigouActs, waveOverride: nil)
+        }
+        if activeRole == "naidan" {
+            drawEyes = false
+            return selectSimpleRoleFrame(idleImg: imgNaidanIdle, actImgs: imgNaidanActs, waveOverride: nil)
+        }
+        if activeRole == "naiji" {
+            drawEyes = false
+            return selectSimpleRoleFrame(idleImg: imgNaijiIdle, actImgs: imgNaijiActs, waveOverride: nil)
         }
 
         if activeRole.hasPrefix("custom:") {
@@ -2740,7 +2796,10 @@ open -a "$APP_PATH" "$@"
     }
 
     private func playRoleLaugh() {
-        if activeRole == "naishu", let s = sdNaishuLaugh { playSound(s); return }
+        if activeRole == "naishu", let s = sdNaishuVoice { playSound(s); return }
+        if activeRole == "naigou", let s = sdNaigouVoice { playSound(s); return }
+        if activeRole == "naidan", let s = sdNaidanVoice { playSound(s); return }
+        if activeRole == "naiji", let s = sdNaijiVoice { playSound(s); return }
         if activeRole.hasPrefix("custom:") {
             let cname = String(activeRole.dropFirst("custom:".count))
             if let s = customRoles[cname]?.laughSnd { playSound(s); return }
@@ -2750,6 +2809,9 @@ open -a "$APP_PATH" "$@"
 
     private func playRoleGreet() {
         if activeRole == "naishu", let s = sdNaishuVoice { playSound(s); return }
+        if activeRole == "naigou", let s = sdNaigouVoice { playSound(s); return }
+        if activeRole == "naidan", let s = sdNaidanVoice { playSound(s); return }
+        if activeRole == "naiji", let s = sdNaijiVoice { playSound(s); return }
         if activeRole.hasPrefix("custom:") {
             let cname = String(activeRole.dropFirst("custom:".count))
             if let s = customRoles[cname]?.greetSnd { playSound(s); return }
@@ -2758,19 +2820,31 @@ open -a "$APP_PATH" "$@"
     }
 
     private func getRoleStartupGreeting() -> String {
-        if activeRole == "naishu" {
-            return "吱吱～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～"
+        switch activeRole {
+        case "naifen":
+            return "粉嫩嫩的奶粉报到！看哪个文件不顺眼，\n喂给我照样一口闷掉！"
+        case "naishu":
+            return "Hello～奶鼠上线啦！\n点我 Q 弹 / 喂我芝士或废文件吧～"
+        case "naigou":
+            return "汪汪！奶狗报到！\n桌上有废文件的话随时交给我啃掉～"
+        case "naidan":
+            return "安迪～奶蛋咕噜噜滚出来啦！\n喂我废文件或小零食陪你摸鱼～"
+        case "naiji":
+            return "咯咯哒！奶鸡元气报到！\n有不要的文件快丢给我清理掉吧～"
+        default:
+            return "本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键可切换奶娃家族角色！"
         }
-        if activeRole == "red_naiwa" {
-            return "暴躁红奶蛙报到！看哪个文件不顺眼，\n赶紧喂我一口吞掉它！"
-        }
-        return "本蛙上线！专业吞并废文件～\n点我 Q 弹 / 摸头比耶，右键可切换奶娃家族角色！"
     }
 
     private func getRandomIdleLine() -> String {
-        if activeRole == "naishu" { return Self.naishuIdleLines[Int.random(in: 0..<Self.naishuIdleLines.count)] }
-        if activeRole == "red_naiwa" { return Self.redNaiwaIdleLines[Int.random(in: 0..<Self.redNaiwaIdleLines.count)] }
-        return Self.idleLines[Int.random(in: 0..<Self.idleLines.count)]
+        switch activeRole {
+        case "naifen": return Self.naifenIdleLines[Int.random(in: 0..<Self.naifenIdleLines.count)]
+        case "naishu": return Self.naishuIdleLines[Int.random(in: 0..<Self.naishuIdleLines.count)]
+        case "naigou": return Self.naigouIdleLines[Int.random(in: 0..<Self.naigouIdleLines.count)]
+        case "naidan": return Self.naidanIdleLines[Int.random(in: 0..<Self.naidanIdleLines.count)]
+        case "naiji": return Self.naijiIdleLines[Int.random(in: 0..<Self.naijiIdleLines.count)]
+        default: return Self.idleLines[Int.random(in: 0..<Self.idleLines.count)]
+        }
     }
 
     private func addRoleMenuItem(_ menu: NSMenu, label: String, roleKey: String) {

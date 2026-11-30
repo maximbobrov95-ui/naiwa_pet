@@ -1,12 +1,12 @@
 # 奶蛙文件删除器 & 桌面宠物 · Windows & macOS 双端原生版
 
-融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的文件吞咽创意、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的奔跑/招手/鼓掌/思考/张望动作与爆笑音效、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的跳舞/行走/拎起/哭泣音效、[JoeyJia02/naishu-pet](https://github.com/JoeyJia02/naishu-pet) 的奶鼠精灵图，以及 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa) 的正脸回眸盯人素材，打造的 **Windows + macOS 双平台原生奶娃家族桌宠 & 文件删除器**。
+融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的文件吞咽创意、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的奔跑/招手/鼓掌/思考/张望动作与爆笑音效、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的跳舞/行走/拎起/哭泣音效、[yugh6/NaiJia](https://github.com/yugh6/NaiJia)（奶家 · 握石竹）的奶粉/奶鼠/奶狗/奶蛋/奶鸡全家族原版角色与原声配音，以及 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa) 的正脸回眸盯人素材，打造的 **Windows + macOS 双平台原生奶娃家族桌宠 & 文件删除器**。
 
 ## 特性
 
-- **奶娃家族角色一键切换 + 自定义角色扩展槽**：
-  - 内置 **奶蛙（经典原版）**、**奶鼠（`JoeyJia02/naishu-pet` 高清精灵图 + 萌鼠音效 + 专属台词）**、**暴躁红奶蛙（彩蛋红化皮肤 + 暴躁台词）**；
-  - 支持外部热加载 `characters/<角色名>/`（Windows 位于程序同级 `characters/`，macOS 位于 `~/Library/Application Support/NaiwaFileDeleter/characters/`），菜单可一键打开目录，放入透明 PNG（如奶豆、奶粉）即可自动识别切换。
+- **奶娃（奶家）全家族角色一键切换 + 自定义角色扩展槽**：
+  - 内置 `yugh6/NaiJia` 正统奶家角色：**奶蛙（经典原版）**、**奶粉（粉色奶蛙）**、**奶鼠（`Hello` 招手/动作/原声）**、**奶狗（动作/犬吠原声）**、**奶蛋（晃动说话/“安迪”原声）**、**奶鸡（咯咯打鸣动作/原声）**；
+  - 支持外部热加载 `characters/<角色名>/`（Windows 位于程序同级 `characters/`，macOS 位于 `~/Library/Application Support/NaiwaFileDeleter/characters/`），菜单可一键打开目录，放入透明 PNG 即可自动识别切换。
 - **全素材深度去白边净边**：
   - 所有角色精灵图经过内部色溢与边缘 Alpha 净边处理，在深色/浅色壁纸上均无 1px 白边或灰边。
 - **转过头来看着你 + 逗宠追逐模式**：
@@ -75,5 +75,5 @@ chmod +x build_mac.sh
 - 高清透明帧与眼神跟随图层设计借鉴自 [jiasjdia/naiwa](https://github.com/jiasjdia/naiwa)。
 - 舞蹈序列帧、行走/拎起/委屈/躺平/哭泣音效与托盘设计借鉴自 [LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet)（MIT License）。
 - 奔跑/招手/鼓掌/思考/张望帧与爆笑原声音效来自 [Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper)（MIT License）。
-- 奶鼠角色精灵图借鉴自 [JoeyJia02/naishu-pet](https://github.com/JoeyJia02/naishu-pet)（MIT License）。
+- 奶家全家族角色（奶粉、奶鼠、奶狗、奶蛋、奶鸡）造型帧与原声配音源于 [yugh6/NaiJia](https://github.com/yugh6/NaiJia)（作者：握石竹，PolyForm Noncommercial License 1.0.0，仅限非商业个人学习/使用与注明来源分享）。
 - 正脸回眸盯人素材借鉴自 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa)（MIT License）。
