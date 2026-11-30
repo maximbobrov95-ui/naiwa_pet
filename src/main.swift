@@ -957,7 +957,7 @@ open -a "$APP_PATH" "$@"
         case .rest, .wave, .clap, .dance, .think, .peace:
             if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
             if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
-            if st == .dance && elapsedMs() > (naijiMusicActive ? 4600.0 : 4200.0) { returnToIdleWithStare(); return }
+            if st == .dance && elapsedMs() > (naijiMusicActive ? 2200.0 : 4200.0) { returnToIdleWithStare(); return }
             if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
             if st == .peace && elapsedMs() > 2400 { returnToIdleWithStare(); return }
             if st == .rest || tickN % 2 == 0 { redraw = true }
@@ -1918,7 +1918,7 @@ open -a "$APP_PATH" "$@"
         strollStepsLeft = 0
         setState(.dance)
         naijiMusicActive = true
-        showTemporaryBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", durationMs: 4600)
+        showTemporaryBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", durationMs: 2200)
         playSound(sdNaijiMusic ?? sdNaijiVoice)
         needsDisplay = true
     }

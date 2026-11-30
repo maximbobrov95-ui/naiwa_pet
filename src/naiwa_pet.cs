@@ -1629,7 +1629,7 @@ class Pet : Form
             case St.Peace:
                 if (st == St.Wave && Elapsed() > 1600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Clap && Elapsed() > 1700) { ReturnToIdleWithStare(); return; }
-                if (st == St.Dance && Elapsed() > (naijiMusicActive ? 4600.0 : 4200.0)) { ReturnToIdleWithStare(); return; }
+                if (st == St.Dance && Elapsed() > (naijiMusicActive ? 2200.0 : 4200.0)) { ReturnToIdleWithStare(); return; }
                 if (st == St.Think && Elapsed() > 2600) { ReturnToIdleWithStare(); return; }
                 if (st == St.Peace && Elapsed() > 2400) { ReturnToIdleWithStare(); return; }
                 if (st == St.Rest || tickN % 2 == 0) redraw = true;
@@ -2522,7 +2522,7 @@ class Pet : Form
         strollStepsLeft = 0;
         SetState(St.Dance);
         naijiMusicActive = true;
-        ShowTempBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", 4600);
+        ShowTempBubble("练习时长两年半！鸡你太美～♪ 咯咯哒！", 2200);
         Play(sdNaijiMusic != null ? sdNaijiMusic : sdNaijiVoice);
         Render();
     }
