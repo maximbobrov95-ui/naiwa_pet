@@ -236,6 +236,7 @@ final class PetView: NSView {
     private var summonStepSfxTick: Int = 0
     private var runAwayDir: CGFloat = -1.0
     private var pointCardOnLeft: Bool = false
+    private var summonedNearCursor: Bool = false
 
     private var chewN: Int = 0
     private var rotIdx: Int = 0
@@ -904,15 +905,15 @@ open -a "$APP_PATH" "$@"
                 }
             } else {
                 if !dragging && bubbleText.isEmpty && tickN >= nextEmotionTick {
-                    nextEmotionTick = tickN + Int.random(in: 380...720)
+                    nextEmotionTick = tickN + Int.random(in: 540...980)
                     let roll = Int.random(in: 0..<100)
-                    if roll < 22 {
+                    if roll < 16 {
                         startThink(quiet: true)
                         return
-                    } else if roll < 42 {
+                    } else if roll < 21 {
                         startPeace(quiet: true)
                         return
-                    } else if roll < 68 {
+                    } else if roll < 56 {
                         lookMode = 3
                         glanceIdx = Int.random(in: 0..<3)
                         stareEndTick = tickN + 72
@@ -998,23 +999,31 @@ open -a "$APP_PATH" "$@"
 
         case .eat:
             let el = elapsedMs()
-            if el > 380 && !bubbleText.isEmpty {
+            if el >= 500 && el - 25.0 < 500 {
                 clearBubbleImmediate()
-                redraw = true
+                playSound(sdSlurp)
             }
-            if el <= 1050 {
-                redraw = true
+            if el >= 1100 && el - 25.0 < 1100 {
+                springPos = 0.09
+                springVel = -0.36
             }
-            if el >= 1050 {
+            if el < 1260 { redraw = true }
+            if el >= 1260 {
                 doDelete()
                 return
             }
 
         case .chew:
             let el = elapsedMs()
-            chewN = Int(el / 160.0)
+            chewN = Int(el / 150.0)
+            if el >= 840 && el - 25.0 < 840 {
+                playSound(sdGulp)
+                bubbleText = "咕咚——咽下去啦！"
+                springPos = -0.10
+                springVel = 0.38
+            }
             redraw = true
-            if chewN >= 6 {
+            if el >= 1220 {
                 goBurp()
                 return
             }
@@ -1261,11 +1270,19 @@ open -a "$APP_PATH" "$@"
         let scr = NSScreen.screens.first(where: { $0.frame.contains(cur) }) ?? win.screen ?? NSScreen.main
         let vf = scr?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let desiredX = cur.x - winWidth / 2.0 - 56.0 * sizeScale
-        let desiredY = cur.y - (winHeight - frogTop - frogSize * 0.45)
+        let fingerOffX = 0.283 * frogSize + 32.0 * sizeScale
+        let desiredX: CGFloat
+        if cur.x - vf.minX < winWidth / 2.0 + 125.0 * sizeScale {
+            pointCardOnLeft = true
+            desiredX = cur.x - winWidth / 2.0 + fingerOffX
+        } else {
+            pointCardOnLeft = false
+            desiredX = cur.x - winWidth / 2.0 - fingerOffX
+        }
+        let desiredY = cur.y - (winHeight - frogTop - frogSize * 0.48)
         let clampedTarget = clampedWindowOrigin(NSPoint(x: desiredX, y: desiredY))
         summonTargetOrigin = clampedTarget
-        pointCardOnLeft = (clampedTarget.x + winWidth * 0.85 > vf.maxX - 20.0 * sizeScale)
+        summonedNearCursor = true
 
         if !win.isVisible {
             win.setFrameOrigin(NSPoint(x: vf.maxX - 24.0 * sizeScale, y: clampedTarget.y))
@@ -1524,6 +1541,7 @@ open -a "$APP_PATH" "$@"
         if st != .idle { setState(.idle) }
         clearBubbleImmediate()
         pointCardOnLeft = false
+        summonedNearCursor = false
         confirmEat(urls[0].path)
         return true
     }
@@ -1730,7 +1748,7 @@ open -a "$APP_PATH" "$@"
     private func triggerZoneReaction(ry: CGFloat) {
         recentClickTimes.removeAll()
         if ry < 0.34 {
-            if Int.random(in: 0..<3) == 0 {
+            if Int.random(in: 0..<6) == 0 {
                 startPeace(quiet: true)
                 showTemporaryBubble("耶～略略略！打不着我吧～", durationMs: 1800)
             } else {
@@ -2231,6 +2249,7 @@ open -a "$APP_PATH" "$@"
         guard st == .dialog else { return }
         if resp == .OK, let url = panel.url, Self.existsPath(url.path) {
             pointCardOnLeft = false
+            summonedNearCursor = false
             confirmEat(url.path)
             return
         }
@@ -2297,13 +2316,9 @@ open -a "$APP_PATH" "$@"
         btnRects.removeAll()
         confirmTitle = ""
         confirmSubtitle = ""
-        bubbleText = "啊——真香警告！张嘴！"
+        bubbleText = "啊呜～我拿起来咯！"
         setState(.eat)
-        playSound(sdSlurp)
         needsDisplay = true
-        later(420) { [weak self] in
-            self?.playSound(self?.sdGulp)
-        }
     }
 
     private func doDelete() {
@@ -2540,17 +2555,50 @@ open -a "$APP_PATH" "$@"
                 flipX = pointCardOnLeft
                 scaleX = 1.01
                 scaleY = 0.99
-            case .eat, .deleting:
+            case .eat:
+                let el = elapsedMs()
+                if el < 180 {
+                    img = imgPoint
+                    flipX = pointCardOnLeft
+                    scaleX = 1.02
+                    scaleY = 0.98
+                } else if el < 500 {
+                    let lt = CGFloat((el - 180.0) / 320.0)
+                    img = imgClaps[min(1, imgClaps.count - 1)]
+                    offsetY = -sin(lt * .pi) * 8.0 * sizeScale
+                    scaleX = 1.0 + 0.025 * sin(lt * .pi)
+                    scaleY = 1.0 - 0.020 * sin(lt * .pi)
+                } else if el < 1100 {
+                    let mt = CGFloat((el - 500.0) / 600.0)
+                    img = imgMouth
+                    let pulse = sin(CGFloat(el) * 0.018) * 0.028
+                    scaleX = 1.04 + pulse
+                    scaleY = 0.97 - pulse
+                    deg = -4.0 * sin(mt * .pi)
+                } else {
+                    img = imgChew
+                    scaleX = 1.0 + springPos
+                    scaleY = 1.0 - springPos * 0.85
+                }
+            case .deleting:
                 img = imgMouth
-                let pulse = st == .eat ? sin(CGFloat(elapsedMs()) * 0.015) * 0.025 : 0.0
-                scaleX = 1.02 + pulse
-                scaleY = 0.99 - pulse
+                scaleX = 1.02
+                scaleY = 0.99
             case .chew:
-                img = (chewN % 2 == 0) ? imgChew : imgBlink
-                let phase = sin(CGFloat(elapsedMs()) * 0.022)
-                scaleX = 1.0 + 0.040 * phase
-                scaleY = 1.0 - 0.036 * phase
-                offsetY = -abs(phase) * 5.0 * sizeScale
+                let el = elapsedMs()
+                if el < 840 {
+                    img = (chewN % 2 == 0) ? imgChew : imgBlink
+                    let phase = sin(CGFloat(el) * 0.025)
+                    scaleX = 1.0 + 0.045 * phase
+                    scaleY = 1.0 - 0.040 * phase
+                    offsetY = -abs(phase) * 6.0 * sizeScale
+                } else {
+                    let stT = min(1.0, CGFloat((el - 840.0) / 380.0))
+                    let sw = sin(stT * .pi)
+                    img = (el < 1020) ? imgBlink : imgIdle
+                    scaleX = 1.0 - 0.055 * sw + springPos
+                    scaleY = 1.0 + 0.070 * sw - springPos * 0.85
+                }
             case .burp:
                 img = imgChew
                 let phase = sin(CGFloat(elapsedMs()) * 0.025)
@@ -3173,20 +3221,83 @@ open -a "$APP_PATH" "$@"
     }
 
     private func drawCard() {
+        if st == .confirm && !summonedNearCursor {
+            let bob = sin(CGFloat(tickN) * 0.16) * 3.0 * sizeScale
+            let cxC = winWidth / 2.0 + (pointCardOnLeft ? -0.34 : 0.34) * frogSize
+            let cyC = frogTop + 0.48 * frogSize + bob
+            let szC = 54.0 * sizeScale
+            let rc = NSRect(x: cxC - szC / 2.0, y: cyC - szC / 2.0, width: szC, height: szC)
+            if let icon = targetIcon {
+                let hints: [NSImageRep.HintKey: Any] = [
+                    .interpolation: NSNumber(value: NSImageInterpolation.high.rawValue)
+                ]
+                icon.draw(in: rc, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
+            } else {
+                let p = NSBezierPath(roundedRect: rc, xRadius: 9.0, yRadius: 9.0)
+                NSColor.white.setFill()
+                p.fill()
+                Self.colorBubbleBorder.setStroke()
+                p.lineWidth = 2.0
+                p.stroke()
+            }
+            return
+        }
+        if st == .chew {
+            let elC = elapsedMs()
+            if elC >= 840 { return }
+            let mx = winWidth / 2.0 + 0.07 * frogSize
+            let my = frogTop + 0.24 * frogSize
+            let pt = CGFloat((elC / 240.0).truncatingRemainder(dividingBy: 1.0))
+            let alphaR = max(0.0, min(1.0, 1.0 - pt))
+            NSColor(srgbRed: 244.0 / 255.0, green: 198.0 / 255.0, blue: 92.0 / 255.0, alpha: alphaR * 0.9).setFill()
+            let offs: [(CGFloat, CGFloat)] = [(-14.0, -6.0), (15.0, -5.0), (-10.0, 8.0), (12.0, 9.0)]
+            for off in offs {
+                let cx3 = mx + off.0 * (0.4 + 0.8 * pt) * sizeScale
+                let cy3 = my + off.1 * (0.4 + 0.8 * pt) * sizeScale + pt * pt * 8.0 * sizeScale
+                let cr = (4.2 - 1.8 * pt) * sizeScale
+                NSBezierPath(ovalIn: NSRect(x: cx3 - cr / 2.0, y: cy3 - cr / 2.0, width: cr, height: cr)).fill()
+            }
+            return
+        }
         guard st == .eat else { return }
         let el = elapsedMs()
-        if el < 380 || el >= 1050 { return }
-        let t = min(1.0, CGFloat((el - 380.0) / 670.0))
-        let x0 = winWidth / 2.0
-        let y0 = frogTop - 34.0 * sizeScale
-        let x1 = winWidth / 2.0 + 0.0961 * frogSize
-        let y1 = frogTop + 0.2190 * frogSize
-        let cx2 = x0 + (x1 - x0) * t
-        let cy2 = y0 + (y1 - y0) * (t * t)
-        let s0: CGFloat = 76.0 * sizeScale
-        let s = max(4.0, s0 * (1.0 - 0.88 * t))
-        let alpha: CGFloat = t > 0.8 ? max(0.0, (1.0 - t) / 0.2) : 1.0
-        let spinDeg = t * 230.0
+        if el >= 1100 { return }
+
+        let xSide = winWidth / 2.0 + (pointCardOnLeft ? -0.24 : 0.24) * frogSize
+        let ySide = frogTop + 0.50 * frogSize
+        let xHold = winWidth / 2.0 + 0.08 * frogSize
+        let yHold = frogTop + 0.36 * frogSize
+        let xMouth = winWidth / 2.0 + 0.0961 * frogSize
+        let yMouth = frogTop + 0.2190 * frogSize
+
+        let cx2: CGFloat
+        let cy2: CGFloat
+        let s: CGFloat
+        let spinDeg: CGFloat
+        var alpha: CGFloat = 1.0
+
+        if el < 220 {
+            let p = CGFloat(el / 220.0)
+            cx2 = xSide
+            cy2 = ySide
+            s = (38.0 + 38.0 * p) * sizeScale
+            spinDeg = (1.0 - p) * -12.0
+            alpha = 0.5 + 0.5 * p
+        } else if el < 500 {
+            let p = CGFloat((el - 220.0) / 280.0)
+            let ease = p * p * (3.0 - 2.0 * p)
+            cx2 = xSide + (xHold - xSide) * ease
+            cy2 = ySide + (yHold - ySide) * ease - sin(p * .pi) * 16.0 * sizeScale
+            s = (76.0 - 6.0 * ease) * sizeScale
+            spinDeg = sin(p * .pi * 2.0) * 8.0
+        } else {
+            let u = min(1.0, CGFloat((el - 500.0) / 600.0))
+            cx2 = xHold + (xMouth - xHold) * u
+            cy2 = yHold + (yMouth - yHold) * (u * u) - sin(u * .pi) * 28.0 * sizeScale
+            s = max(4.0, 70.0 * sizeScale * (1.0 - 0.88 * u))
+            spinDeg = u * 220.0
+            if u > 0.82 { alpha = max(0.0, (1.0 - u) / 0.18) }
+        }
 
         NSGraphicsContext.saveGraphicsState()
         let xform = NSAffineTransform()

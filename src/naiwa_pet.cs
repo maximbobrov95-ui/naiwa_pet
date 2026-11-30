@@ -203,6 +203,69 @@ static class Nat
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     public static extern uint DragQueryFile(IntPtr hDrop, uint i, StringBuilder f, uint cch);
     [DllImport("shell32.dll")] public static extern void DragFinish(IntPtr hDrop);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHParseDisplayName(string pszName, IntPtr pbc, out IntPtr ppidl, uint sfgaoIn, out uint psfgaoOut);
+    [DllImport("shell32.dll")] static extern IntPtr ILFindLastID(IntPtr pidl);
+    [DllImport("ole32.dll")] static extern void CoTaskMemFree(IntPtr pv);
+
+    [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    interface IShellWindows
+    {
+        int Count { get; }
+        [return: MarshalAs(UnmanagedType.IDispatch)] object Item(object index);
+        [return: MarshalAs(UnmanagedType.IUnknown)] object _NewEnum();
+        void Register([MarshalAs(UnmanagedType.IDispatch)] object pid, int hwnd, int swClass, out int plCookie);
+        void RegisterPending(int lThreadId, ref object pvarloc, ref object pvarlocRoot, int swClass, out int plCookie);
+        void Revoke(int lCookie);
+        void OnNavigate(int lCookie, ref object pvarloc);
+        void OnActivated(int lCookie, bool fActive);
+        [return: MarshalAs(UnmanagedType.IDispatch)] object FindWindowSW(ref object pvarloc, ref object pvarlocRoot, int swClass, out int pHWND, int swfwOptions);
+    }
+
+    [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IServiceProvider
+    {
+        [PreserveSig] int QueryService(ref Guid guidService, ref Guid riid, [MarshalAs(UnmanagedType.IUnknown)] out object ppvObject);
+    }
+
+    [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellBrowser
+    {
+        [PreserveSig] int GetWindow(out IntPtr phwnd);
+        [PreserveSig] int ContextSensitiveHelp(bool fEnterMode);
+        [PreserveSig] int InsertMenusSB(IntPtr hmenuShared, IntPtr lpMenuWidths);
+        [PreserveSig] int SetMenuSB(IntPtr hmenuShared, IntPtr holemenuRes, IntPtr hwndActiveObject);
+        [PreserveSig] int RemoveMenusSB(IntPtr hmenuShared);
+        [PreserveSig] int SetStatusTextSB(IntPtr pszStatusText);
+        [PreserveSig] int EnableModelessSB(bool fEnable);
+        [PreserveSig] int TranslateAcceleratorSB(IntPtr lpmsg, ushort wID);
+        [PreserveSig] int BrowseObject(IntPtr pidl, uint wFlags);
+        [PreserveSig] int GetViewStateStream(uint grfMode, out IntPtr ppStrm);
+        [PreserveSig] int GetControlWindow(uint id, out IntPtr lphwnd);
+        [PreserveSig] int SendControlMsg(uint id, uint uMsg, IntPtr wParam, IntPtr lParam, out IntPtr pret);
+        [PreserveSig] int QueryActiveShellView([MarshalAs(UnmanagedType.IUnknown)] out object ppshv);
+    }
+
+    [ComImport, Guid("CDE725B0-CCC9-4519-917E-325D72FAB4CE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IFolderView
+    {
+        [PreserveSig] int GetCurrentViewMode(out uint pViewMode);
+        [PreserveSig] int SetCurrentViewMode(uint ViewMode);
+        [PreserveSig] int GetFolder(ref Guid riid, out IntPtr ppv);
+        [PreserveSig] int Item(int iItemIndex, out IntPtr ppidl);
+        [PreserveSig] int ItemCount(uint uFlags, out int pcItems);
+        [PreserveSig] int Items(uint uFlags, ref Guid riid, out IntPtr ppv);
+        [PreserveSig] int GetSelectionMarkedItem(out int piItem);
+        [PreserveSig] int GetFocusedItem(out int piItem);
+        [PreserveSig] int GetItemPosition(IntPtr pidl, out POINT ppt);
+    }
+
+    [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellView
+    {
+        [PreserveSig] int GetWindow(out IntPtr phwnd);
+    }
 
     public static WinFileId GetFileIdentity(string fullPath)
     {
@@ -295,6 +358,57 @@ static class Nat
         }
         catch { }
         return null;
+    }
+
+    public static bool TryGetDesktopIconPoint(string fullPath, out Point screenCenter)
+    {
+        screenCenter = Point.Empty;
+        if (string.IsNullOrEmpty(fullPath)) return false;
+        IntPtr fullPidl = IntPtr.Zero;
+        try
+        {
+            string dir = Path.GetDirectoryName(fullPath);
+            if (string.IsNullOrEmpty(dir)) return false;
+            dir = dir.TrimEnd('\\', '/');
+            string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory).TrimEnd('\\', '/');
+            string commonDesktop = Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory).TrimEnd('\\', '/');
+            if (!string.Equals(dir, userDesktop, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(dir, commonDesktop, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            Type swType = Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"));
+            if (swType == null) return false;
+            IShellWindows sw = (IShellWindows)Activator.CreateInstance(swType);
+            object loc = 0;
+            object root = Type.Missing;
+            int hwnd;
+            object disp = sw.FindWindowSW(ref loc, ref root, 8, out hwnd, 1);
+            IServiceProvider sp = disp as IServiceProvider;
+            if (sp == null) return false;
+            Guid sidTop = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
+            Guid iidSB = new Guid("000214E2-0000-0000-C000-000000000046");
+            object sbObj;
+            if (sp.QueryService(ref sidTop, ref iidSB, out sbObj) != 0 || sbObj == null) return false;
+            IShellBrowser sb = sbObj as IShellBrowser;
+            object svObj;
+            if (sb == null || sb.QueryActiveShellView(out svObj) != 0 || svObj == null) return false;
+            IFolderView fv = svObj as IFolderView;
+            IShellView sv = svObj as IShellView;
+            if (fv == null || sv == null) return false;
+            IntPtr svHwnd;
+            if (sv.GetWindow(out svHwnd) != 0 || svHwnd == IntPtr.Zero) return false;
+            uint sfgao;
+            if (SHParseDisplayName(fullPath, IntPtr.Zero, out fullPidl, 0, out sfgao) != 0 || fullPidl == IntPtr.Zero) return false;
+            IntPtr childPidl = ILFindLastID(fullPidl);
+            POINT pt;
+            if (fv.GetItemPosition(childPidl, out pt) != 0) return false;
+            ClientToScreen(svHwnd, ref pt);
+            screenCenter = new Point(pt.X + 36, pt.Y + 36);
+            return true;
+        }
+        catch { return false; }
+        finally { if (fullPidl != IntPtr.Zero) CoTaskMemFree(fullPidl); }
     }
 }
 
@@ -438,6 +552,7 @@ class Pet : Form
     int summonStepSfxTick = 0;
     int runAwayDir = -1;
     bool pointCardOnLeft = false;
+    bool pointingAtDesktopIcon = false;
 
     // 动作时长控制
     int chewN, rotIdx;
@@ -1219,6 +1334,7 @@ class Pet : Form
                     if (st == St.Idle)
                     {
                         ClearBubbleImmediate();
+                        pointingAtDesktopIcon = false;
                         ConfirmEat(full);
                     }
                 }
@@ -1449,19 +1565,19 @@ class Pet : Form
                 {
                     if (!dragging && bubbleText.Length == 0 && tickN >= nextEmotionTick)
                     {
-                        nextEmotionTick = tickN + rng.Next(380, 720);
+                        nextEmotionTick = tickN + rng.Next(540, 980);
                         int roll = rng.Next(100);
-                        if (roll < 22)
+                        if (roll < 16)
                         {
                             StartThink(true);
                             return;
                         }
-                        else if (roll < 42)
+                        else if (roll < 21)
                         {
                             StartPeace(true);
                             return;
                         }
-                        else if (roll < 68)
+                        else if (roll < 56)
                         {
                             lookMode = 3;
                             glanceIdx = rng.Next(3);
@@ -1568,17 +1684,33 @@ class Pet : Form
             case St.Eat:
                 {
                     double el = Elapsed();
-                    if (el > 380 && bubbleText.Length > 0) { ClearBubbleImmediate(); redraw = true; }
-                    if (el <= 1050) redraw = true;
-                    if (el >= 1050) { DoDelete(); return; }
+                    if (el >= 500 && el - 25 < 500)
+                    {
+                        ClearBubbleImmediate();
+                        Play(sdSlurp);
+                    }
+                    if (el >= 1100 && el - 25 < 1100)
+                    {
+                        springPos = 0.09f;
+                        springVel = -0.36f;
+                    }
+                    if (el < 1260) redraw = true;
+                    if (el >= 1260) { DoDelete(); return; }
                     break;
                 }
             case St.Chew:
                 {
                     double el = Elapsed();
-                    chewN = (int)(el / 160.0);
+                    chewN = (int)(el / 150.0);
+                    if (el >= 840 && el - 25 < 840)
+                    {
+                        Play(sdGulp);
+                        bubbleText = "咕咚——咽下去啦！";
+                        springPos = -0.10f;
+                        springVel = 0.38f;
+                    }
                     redraw = true;
-                    if (chewN >= 6) { GoBurp(); return; }
+                    if (el >= 1220) { GoBurp(); return; }
                     break;
                 }
             case St.Burp:
@@ -1821,17 +1953,36 @@ class Pet : Form
         confirmTitle = "";
         confirmSubtitle = "";
 
-        Point cur = Cursor.Position;
-        Screen scr = Screen.FromPoint(cur);
+        Point iconPt;
+        Point targetPt;
+        if (Nat.TryGetDesktopIconPoint(fullPath, out iconPt))
+        {
+            targetPt = iconPt;
+            pointingAtDesktopIcon = true;
+        }
+        else
+        {
+            targetPt = Cursor.Position;
+            pointingAtDesktopIcon = false;
+        }
+        Screen scr = Screen.FromPoint(targetPt);
         Rectangle wa = scr.WorkingArea;
 
-        // 默认站到光标左侧指向右侧；如果太靠右就顺移，或让卡片切到左侧
-        int desiredX = cur.X - W / 2 - (int)(56 * sc);
-        int desiredY = cur.Y - frogTop - (int)(FROG * 0.45f);
-        Point clampedTarget = ClampOrigin(desiredX, desiredY);
+        int fingerOffX = (int)Math.Round(0.283f * FROG + 32f * sc);
+        if (targetPt.X - wa.Left < W / 2 + (int)(125f * sc))
+        {
+            pointCardOnLeft = true;
+            summonTargetX = targetPt.X - W / 2 + fingerOffX;
+        }
+        else
+        {
+            pointCardOnLeft = false;
+            summonTargetX = targetPt.X - W / 2 - fingerOffX;
+        }
+        int desiredY = targetPt.Y - frogTop - (int)Math.Round(0.48f * FROG);
+        Point clampedTarget = ClampOrigin(summonTargetX, desiredY);
         summonTargetX = clampedTarget.X;
         summonTargetY = clampedTarget.Y;
-        pointCardOnLeft = (summonTargetX + W * 0.85f > wa.Right - 20 * sc);
 
         if (!Visible)
         {
@@ -1872,7 +2023,7 @@ class Pet : Form
             y = summonTargetY;
             Location = new Point(x, y);
             SetState(St.SummonGreet);
-            Play(sdLaugh);
+            PlayRoleLaugh();
             Render();
             return;
         }
@@ -2179,7 +2330,7 @@ class Pet : Form
         recentClickMs.Clear();
         if (ry < 0.34f)
         {
-            if (rng.Next(3) == 0)
+            if (rng.Next(6) == 0)
             {
                 StartPeace(true);
                 ShowTempBubble("耶～略略略！打不着我吧～", 1800);
@@ -2640,7 +2791,14 @@ class Pet : Form
             Render();
             return;
         }
+        Point desktopIconPt;
+        if (Nat.TryGetDesktopIconPoint(full, out desktopIconPt))
+        {
+            StartSummonForFile(full);
+            return;
+        }
         pointCardOnLeft = false;
+        pointingAtDesktopIcon = false;
         ConfirmEat(full);
     }
 
@@ -2695,11 +2853,9 @@ class Pet : Form
         btnRects.Clear();
         confirmTitle = "";
         confirmSubtitle = "";
-        bubbleText = "啊——真香警告！张嘴！";
+        bubbleText = "啊呜～我拿起来咯！";
         SetState(St.Eat);
-        Play(sdSlurp);
         Render();
-        Later(420, delegate { Play(sdGulp); });
     }
 
     void DoDelete()
@@ -3001,21 +3157,64 @@ class Pet : Form
                     break;
 
                 case St.Eat:
-                case St.Deleting:
                     {
-                        img = imgMouth;
-                        float pulse = (st == St.Eat) ? (float)Math.Sin(Elapsed() * 0.015) * 0.025f : 0f;
-                        scaleX = 1.02f + pulse;
-                        scaleY = 0.99f - pulse;
+                        double el = Elapsed();
+                        if (el < 180)
+                        {
+                            img = imgPoint;
+                            flipX = pointCardOnLeft;
+                            scaleX = 1.02f;
+                            scaleY = 0.98f;
+                        }
+                        else if (el < 500)
+                        {
+                            float lt = (float)((el - 180.0) / 320.0);
+                            img = imgClaps[1];
+                            offsetY = -(float)Math.Sin(lt * Math.PI) * 8f * sc;
+                            scaleX = 1f + 0.025f * (float)Math.Sin(lt * Math.PI);
+                            scaleY = 1f - 0.020f * (float)Math.Sin(lt * Math.PI);
+                        }
+                        else if (el < 1100)
+                        {
+                            float mt = (float)((el - 500.0) / 600.0);
+                            img = imgMouth;
+                            float pulse = (float)Math.Sin(el * 0.018) * 0.028f;
+                            scaleX = 1.04f + pulse;
+                            scaleY = 0.97f - pulse;
+                            deg = -4.0f * (float)Math.Sin(mt * Math.PI);
+                        }
+                        else
+                        {
+                            img = imgChew;
+                            scaleX = 1f + springPos;
+                            scaleY = 1f - springPos * 0.85f;
+                        }
                         break;
                     }
+                case St.Deleting:
+                    img = imgMouth;
+                    scaleX = 1.02f;
+                    scaleY = 0.99f;
+                    break;
                 case St.Chew:
                     {
-                        img = (chewN % 2 == 0) ? imgChew : imgBlink;
-                        float phase = (float)Math.Sin(Elapsed() * 0.022);
-                        scaleX = 1f + 0.040f * phase;
-                        scaleY = 1f - 0.036f * phase;
-                        offsetY = -Math.Abs(phase) * 5f * sc;
+                        double el = Elapsed();
+                        if (el < 840)
+                        {
+                            img = (chewN % 2 == 0) ? imgChew : imgBlink;
+                            float phase = (float)Math.Sin(el * 0.025);
+                            scaleX = 1f + 0.045f * phase;
+                            scaleY = 1f - 0.040f * phase;
+                            offsetY = -Math.Abs(phase) * 6f * sc;
+                        }
+                        else
+                        {
+                            float stT = Math.Min(1f, (float)((el - 840.0) / 380.0));
+                            float sw = (float)Math.Sin(stT * Math.PI);
+                            img = (el < 1020) ? imgBlink : imgIdle;
+                            scaleX = 1f - 0.055f * sw + springPos;
+                            scaleY = 1f + 0.070f * sw - springPos * 0.85f;
+                        }
                         break;
                     }
                 case St.Burp:
@@ -3641,19 +3840,89 @@ class Pet : Form
 
     void DrawCard(Graphics g)
     {
+        if (st == St.Confirm && !pointingAtDesktopIcon)
+        {
+            float bob = (float)Math.Sin(tickN * 0.16) * 3f * sc;
+            float cxC = W / 2f + (pointCardOnLeft ? -0.34f : 0.34f) * FROG;
+            float cyC = frogTop + 0.48f * FROG + bob;
+            float szC = 54f * sc;
+            RectangleF rc = new RectangleF(cxC - szC / 2f, cyC - szC / 2f, szC, szC);
+            if (targetIcon != null)
+            {
+                g.DrawImage(targetIcon, rc);
+            }
+            else
+            {
+                using (GraphicsPath pc = RoundRect(rc, 9f * sc))
+                {
+                    using (SolidBrush bc = new SolidBrush(Color.White)) g.FillPath(bc, pc);
+                    using (Pen penc = new Pen(BUBBLE_BORDER, 2f * dpiScale)) g.DrawPath(penc, pc);
+                }
+            }
+            return;
+        }
+        if (st == St.Chew)
+        {
+            double elC = Elapsed();
+            if (elC >= 840) return;
+            float mx = W / 2f + 0.07f * FROG;
+            float my = frogTop + 0.24f * FROG;
+            float pt = (float)((elC / 240.0) % 1.0);
+            float alphaR = 1f - pt;
+            int a = Math.Max(0, Math.Min(255, (int)(alphaR * 230f)));
+            using (SolidBrush cb = new SolidBrush(Color.FromArgb(a, 244, 198, 92)))
+            {
+                float[][] offs = new float[][] {
+                    new float[] { -14f, -6f }, new float[] { 15f, -5f },
+                    new float[] { -10f, 8f },  new float[] { 12f, 9f }
+                };
+                for (int i = 0; i < 4; i++)
+                {
+                    float cx3 = mx + offs[i][0] * (0.4f + 0.8f * pt) * sc;
+                    float cy3 = my + offs[i][1] * (0.4f + 0.8f * pt) * sc + pt * pt * 8f * sc;
+                    float cr = (4.2f - 1.8f * pt) * sc;
+                    g.FillEllipse(cb, cx3 - cr / 2f, cy3 - cr / 2f, cr, cr);
+                }
+            }
+            return;
+        }
         if (st != St.Eat) return;
         double el = Elapsed();
-        if (el < 380 || el >= 1050) return;
-        float t = (float)((el - 380) / 670.0);
-        if (t > 1f) t = 1f;
-        float x0 = W / 2f, y0 = frogTop - 34f * sc;
-        float x1 = W / 2f + 0.0961f * FROG, y1 = frogTop + 0.2190f * FROG;
-        float cx2 = x0 + (x1 - x0) * t;
-        float cy2 = y0 + (y1 - y0) * (t * t);
-        float s0 = 76f * sc;
-        float s = s0 * (1f - 0.88f * t);
-        if (s < 4f) s = 4f;
-        float spinDeg = t * 230f;
+        if (el >= 1100) return;
+
+        float xSide = W / 2f + (pointCardOnLeft ? -0.24f : 0.24f) * FROG;
+        float ySide = frogTop + 0.50f * FROG;
+        float xHold = W / 2f + 0.08f * FROG;
+        float yHold = frogTop + 0.36f * FROG;
+        float xMouth = W / 2f + 0.0961f * FROG;
+        float yMouth = frogTop + 0.2190f * FROG;
+
+        float cx2, cy2, s, spinDeg;
+        if (el < 220)
+        {
+            float p = (float)(el / 220.0);
+            cx2 = xSide;
+            cy2 = ySide;
+            s = (38f + 38f * p) * sc;
+            spinDeg = (1f - p) * -12f;
+        }
+        else if (el < 500)
+        {
+            float p = (float)((el - 220.0) / 280.0);
+            float ease = p * p * (3f - 2f * p);
+            cx2 = xSide + (xHold - xSide) * ease;
+            cy2 = ySide + (yHold - ySide) * ease - (float)Math.Sin(p * Math.PI) * 16f * sc;
+            s = (76f - 6f * ease) * sc;
+            spinDeg = (float)Math.Sin(p * Math.PI * 2.0) * 8f;
+        }
+        else
+        {
+            float u = Math.Min(1f, (float)((el - 500.0) / 600.0));
+            cx2 = xHold + (xMouth - xHold) * u;
+            cy2 = yHold + (yMouth - yHold) * (u * u) - (float)Math.Sin(u * Math.PI) * 28f * sc;
+            s = Math.Max(4f, 70f * sc * (1f - 0.88f * u));
+            spinDeg = u * 220f;
+        }
 
         GraphicsState gs = g.Save();
         g.TranslateTransform(cx2, cy2);
