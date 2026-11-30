@@ -39,9 +39,43 @@ if not exist dist mkdir dist
   /resource:assets\walk6.png,walk6.png ^
   /resource:assets\walk7.png,walk7.png ^
   /resource:assets\walk8.png,walk8.png ^
+  /resource:assets\look_front.png,look_front.png ^
+  /resource:assets\look_listen.png,look_listen.png ^
+  /resource:assets\point.png,point.png ^
+  /resource:assets\look1.png,look1.png ^
+  /resource:assets\look2.png,look2.png ^
+  /resource:assets\look3.png,look3.png ^
+  /resource:assets\run1.png,run1.png ^
+  /resource:assets\run2.png,run2.png ^
+  /resource:assets\run3.png,run3.png ^
+  /resource:assets\run4.png,run4.png ^
+  /resource:assets\run5.png,run5.png ^
+  /resource:assets\run6.png,run6.png ^
+  /resource:assets\wave1.png,wave1.png ^
+  /resource:assets\wave2.png,wave2.png ^
+  /resource:assets\wave3.png,wave3.png ^
+  /resource:assets\wave4.png,wave4.png ^
+  /resource:assets\clap1.png,clap1.png ^
+  /resource:assets\clap2.png,clap2.png ^
+  /resource:assets\clap3.png,clap3.png ^
+  /resource:assets\clap4.png,clap4.png ^
+  /resource:assets\think1.png,think1.png ^
+  /resource:assets\think2.png,think2.png ^
+  /resource:assets\think3.png,think3.png ^
+  /resource:assets\think4.png,think4.png ^
+  /resource:assets\dance1.png,dance1.png ^
+  /resource:assets\dance2.png,dance2.png ^
+  /resource:assets\dance3.png,dance3.png ^
+  /resource:assets\dance4.png,dance4.png ^
+  /resource:assets\dance5.png,dance5.png ^
+  /resource:assets\dance6.png,dance6.png ^
   /resource:assets\baji.wav,baji.wav ^
   /resource:assets\gulp.wav,gulp.wav ^
   /resource:assets\laugh.wav,laugh.wav ^
+  /resource:assets\cry.wav,cry.wav ^
+  /resource:assets\step.wav,step.wav ^
+  /resource:assets\slurp.wav,slurp.wav ^
+  /resource:assets\burp.wav,burp.wav ^
   src\naiwa_pet.cs
 
 if errorlevel 1 (

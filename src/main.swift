@@ -1,5 +1,6 @@
-// 奶蛙文件删除器 & 桌面宠物 —— macOS 原生版本（Swift + AppKit 逐像素透明窗口 + 菜单栏状态图标 + 访达右键快捷操作）
+// 奶蛙文件删除器 & 桌面宠物 —— macOS 原生版本（Swift + AppKit 逐像素透明窗口 + 菜单栏状态图标 + 召唤删文件演出）
 import Cocoa
+import CoreGraphics
 import Darwin
 import Foundation
 
@@ -10,11 +11,21 @@ enum PetState {
     case eat
     case deleting
     case chew
+    case burp
     case laugh
     case rest
     case sad
     case peek
     case throwOut
+    case summonWalk
+    case summonGreet
+    case runAway
+    case wave
+    case clap
+    case dance
+    case think
+    case dropFall
+    case cry
 }
 
 struct FileIdentity: Equatable {
@@ -23,7 +34,7 @@ struct FileIdentity: Equatable {
 }
 
 final class PetWindow: NSWindow {
-    init(contentRect: NSRect) {
+    init(contentRect: NSRect, alwaysOnTop: Bool) {
         super.init(
             contentRect: contentRect,
             styleMask: [.borderless],
@@ -33,7 +44,7 @@ final class PetWindow: NSWindow {
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
-        level = .floating
+        level = alwaysOnTop ? .floating : .normal
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         isMovable = false
         isMovableByWindowBackground = false
@@ -61,6 +72,14 @@ final class PetView: NSView {
     static let colorBtnNoText = NSColor(srgbRed: 72.0 / 255.0, green: 76.0 / 255.0, blue: 70.0 / 255.0, alpha: 1.0)
     static let colorBubbleBorder = NSColor(srgbRed: 230.0 / 255.0, green: 168.0 / 255.0, blue: 58.0 / 255.0, alpha: 1.0)
 
+    private static let idleLines = [
+        "在看啥呢？盯——",
+        "有废文件记得喂我哦～",
+        "摸摸头会招手，戳肚子会笑！",
+        "今天也要元气满满呀！",
+        "饿了…桌面太干净了…"
+    ]
+
     private var imgIdle: NSImage!
     private var imgIdleNoPupil: NSImage!
     private var imgEyePupil: NSImage!
@@ -71,13 +90,26 @@ final class PetView: NSView {
     private var imgSad: NSImage!
     private var imgRest: NSImage!
     private var imgPeek: NSImage!
+    private var imgLookFront: NSImage!
+    private var imgLookListen: NSImage!
+    private var imgPoint: NSImage!
     private var imgLaughs: [NSImage] = []
     private var imgWalks: [NSImage] = []
+    private var imgLooks: [NSImage] = []
+    private var imgRuns: [NSImage] = []
+    private var imgWaves: [NSImage] = []
+    private var imgClaps: [NSImage] = []
+    private var imgThinks: [NSImage] = []
+    private var imgDances: [NSImage] = []
     private var idleBitmapRep: NSBitmapImageRep?
 
     private var sdBaji: NSSound?
     private var sdGulp: NSSound?
     private var sdLaugh: NSSound?
+    private var sdCry: NSSound?
+    private var sdStep: NSSound?
+    private var sdSlurp: NSSound?
+    private var sdBurp: NSSound?
 
     private var fTitle: NSFont!
     private var fBody: NSFont!
@@ -89,10 +121,12 @@ final class PetView: NSView {
     private var pendingTick: Int = -1
     private var pendingAction: (() -> Void)?
     private var doubleClickWorkItem: DispatchWorkItem?
+    private var singleClickWorkItem: DispatchWorkItem?
 
     private var st: PetState = .idle
     private var t0: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var bubbleText: String = ""
+    private var bubbleClearTick: Int = -1
     private var confirmTitle: String = ""
     private var confirmSubtitle: String = ""
     private var btnRects: [NSRect] = []
@@ -101,6 +135,11 @@ final class PetView: NSView {
     private var moved: Bool = false
     private var downScreen: NSPoint = .zero
     private var downWin: NSPoint = .zero
+    private var lastDragScreenY: CGFloat = 0.0
+    private var lastDragUptime: TimeInterval = 0.0
+    private var dragVyScreen: CGFloat = 0.0
+    private var fallVy: CGFloat = 0.0
+    private var fallTargetOriginY: CGFloat = 0.0
 
     private var springPos: CGFloat = 0.0
     private var springVel: CGFloat = 0.0
@@ -110,10 +149,24 @@ final class PetView: NSView {
     private var nextBlinkTick: Int = 140
     private var recentClickTimes: [TimeInterval] = []
     private var laughFromEating: Bool = false
+    private var laughShortOnly: Bool = false
 
+    // 转头与盯人 / 随机情绪
+    private var facingRight: Bool = false
+    private var lookMode: Int = 0 // 0=Side+Pupil, 1=Front, 2=Listen, 3=Glance
+    private var stareEndTick: Int = 0
+    private var nextStareTick: Int = 260
+    private var nextEmotionTick: Int = 460
+    private var glanceIdx: Int = 0
+
+    // 散步 & 召唤演出
     private var strollStepsLeft: Int = 0
     private var strollDir: CGFloat = 1.0
     private var nextStrollTick: Int = 220
+    private var summonTargetOrigin: NSPoint = .zero
+    private var summonStepSfxTick: Int = 0
+    private var runAwayDir: CGFloat = -1.0
+    private var pointCardOnLeft: Bool = false
 
     private var chewN: Int = 0
     private var rotIdx: Int = 0
@@ -123,9 +176,18 @@ final class PetView: NSView {
     private var targetIcon: NSImage?
     private var confirmedIdentity: FileIdentity?
     private var startupWarning: String?
+    private var hiddenByFullscreen: Bool = false
+    private var userHidden: Bool = false
+    private var queuedSummonPath: String?
+    private var bitmapRepCache: [ObjectIdentifier: NSBitmapImageRep] = [:]
 
     private let autoThrowKey = "autoThrowAfterEat"
     private let autoStrollKey = "autoStroll"
+    private let runAwayKey = "runAwayAfterEat"
+    private let bubblesKey = "bubblesEnabled"
+    private let autoHideFsKey = "autoHideFullscreen"
+    private let soundMutedKey = "soundMuted"
+    private static let alwaysOnTopKey = "alwaysOnTop"
 
     private var autoThrowAfterEat: Bool {
         get { UserDefaults.standard.bool(forKey: autoThrowKey) }
@@ -138,6 +200,42 @@ final class PetView: NSView {
             return UserDefaults.standard.bool(forKey: autoStrollKey)
         }
         set { UserDefaults.standard.set(newValue, forKey: autoStrollKey) }
+    }
+
+    private var runAwayAfterEat: Bool {
+        get { UserDefaults.standard.bool(forKey: runAwayKey) }
+        set { UserDefaults.standard.set(newValue, forKey: runAwayKey) }
+    }
+
+    private var bubblesEnabled: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: bubblesKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: bubblesKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: bubblesKey) }
+    }
+
+    private var autoHideFullscreen: Bool {
+        get {
+            if UserDefaults.standard.object(forKey: autoHideFsKey) == nil { return true }
+            return UserDefaults.standard.bool(forKey: autoHideFsKey)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: autoHideFsKey) }
+    }
+
+    private var soundMuted: Bool {
+        get { UserDefaults.standard.bool(forKey: soundMutedKey) }
+        set { UserDefaults.standard.set(newValue, forKey: soundMutedKey) }
+    }
+
+    static func readAlwaysOnTop() -> Bool {
+        if UserDefaults.standard.object(forKey: Self.alwaysOnTopKey) == nil { return true }
+        return UserDefaults.standard.bool(forKey: Self.alwaysOnTopKey)
+    }
+
+    private var alwaysOnTop: Bool {
+        get { Self.readAlwaysOnTop() }
+        set { UserDefaults.standard.set(newValue, forKey: Self.alwaysOnTopKey) }
     }
 
     static func readBoundedScale() -> CGFloat {
@@ -182,8 +280,18 @@ final class PetView: NSView {
         imgSad = loadImage("sad", ext: "png")
         imgRest = loadImage("rest", ext: "png")
         imgPeek = loadImage("peek", ext: "png")
+        imgLookFront = loadOptionalImage("look_front", ext: "png", fallback: imgIdle)
+        imgLookListen = loadOptionalImage("look_listen", ext: "png", fallback: imgLookFront)
+        imgPoint = loadOptionalImage("point", ext: "png", fallback: imgMouth)
         imgLaughs = (1...6).map { loadImage("laugh\($0)", ext: "png") }
         imgWalks = (1...8).map { loadImage("walk\($0)", ext: "png") }
+        imgLooks = (1...3).map { loadOptionalImage("look\($0)", ext: "png", fallback: imgLookFront) }
+        imgRuns = (1...6).map { i in loadOptionalImage("run\(i)", ext: "png", fallback: imgWalks[i - 1]) }
+        imgWaves = (1...4).map { loadOptionalImage("wave\($0)", ext: "png", fallback: imgLookFront) }
+        imgClaps = (1...4).map { loadOptionalImage("clap\($0)", ext: "png", fallback: imgLookFront) }
+        imgThinks = (1...4).map { loadOptionalImage("think\($0)", ext: "png", fallback: imgLookFront) }
+        imgDances = (1...6).map { i in loadOptionalImage("dance\(i)", ext: "png", fallback: imgLaughs[(i - 1) % 6]) }
+
         if let tiff = imgIdle.tiffRepresentation {
             idleBitmapRep = NSBitmapImageRep(data: tiff)
         }
@@ -191,6 +299,10 @@ final class PetView: NSView {
         sdBaji = loadSound("baji", ext: "wav")
         sdGulp = loadSound("gulp", ext: "wav")
         sdLaugh = loadSound("laugh", ext: "wav")
+        sdCry = loadSound("cry", ext: "wav")
+        sdStep = loadSound("step", ext: "wav")
+        sdSlurp = loadSound("slurp", ext: "wav")
+        sdBurp = loadSound("burp", ext: "wav")
 
         if let p = initialPath, Self.existsPath(p) {
             targetPath = p
@@ -260,36 +372,50 @@ final class PetView: NSView {
         return img
     }
 
+    private func loadOptionalImage(_ name: String, ext: String, fallback: NSImage) -> NSImage {
+        if let url = resourceURL(name, ext: ext), let img = NSImage(contentsOf: url) {
+            return img
+        }
+        return fallback
+    }
+
     private func loadSound(_ name: String, ext: String) -> NSSound? {
         guard let url = resourceURL(name, ext: ext) else { return nil }
         return NSSound(contentsOf: url, byReference: true)
     }
 
     private func playSound(_ sound: NSSound?) {
+        if soundMuted { return }
         guard let s = sound else { return }
         s.stop()
         s.play()
     }
 
-    // MARK: - 访达右键服务「喂给奶蛙吃」安装
+    // MARK: - 访达右键服务「召唤奶蛙删掉文件」安装 & 开机自启
 
     private static var finderWorkflowURL: URL {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        return home.appendingPathComponent("Library/Services/召唤奶蛙删掉文件.workflow")
+    }
+
+    private static var legacyFinderWorkflowURL: URL {
         let home = FileManager.default.homeDirectoryForCurrentUser
         return home.appendingPathComponent("Library/Services/喂给奶娃吃.workflow")
     }
 
     static func isFinderServiceInstalled() -> Bool {
         return FileManager.default.fileExists(atPath: finderWorkflowURL.path)
+            || FileManager.default.fileExists(atPath: legacyFinderWorkflowURL.path)
     }
 
     static func setFinderService(installed: Bool) -> Bool {
         let wfURL = finderWorkflowURL
+        let legacyURL = legacyFinderWorkflowURL
         let fm = FileManager.default
         if !installed {
             do {
-                if fm.fileExists(atPath: wfURL.path) {
-                    try fm.removeItem(at: wfURL)
-                }
+                if fm.fileExists(atPath: wfURL.path) { try fm.removeItem(at: wfURL) }
+                if fm.fileExists(atPath: legacyURL.path) { try fm.removeItem(at: legacyURL) }
                 flushServicesCache()
                 return true
             } catch {
@@ -297,12 +423,16 @@ final class PetView: NSView {
             }
         }
 
+        if fm.fileExists(atPath: legacyURL.path) {
+            try? fm.removeItem(at: legacyURL)
+        }
+
         let contentsDir = wfURL.appendingPathComponent("Contents")
         do {
             try fm.createDirectory(at: contentsDir, withIntermediateDirectories: true)
             let infoPlist: [String: Any] = [
                 "NSServices": [[
-                    "NSMenuItem": ["default": "喂给奶娃吃"],
+                    "NSMenuItem": ["default": "召唤奶蛙删掉文件"],
                     "NSMessage": "runWorkflowAsService",
                     "NSRequiredContext": ["NSApplicationIdentifier": "com.apple.finder"],
                     "NSSendFileTypes": ["public.item"]
@@ -405,6 +535,43 @@ open -a "$APP_PATH" "$@"
         }
     }
 
+    private static var launchAgentURL: URL {
+        return FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/LaunchAgents/com.naiwa.filedeleter.plist")
+    }
+
+    static func isLaunchAtLoginEnabled() -> Bool {
+        return FileManager.default.fileExists(atPath: launchAgentURL.path)
+    }
+
+    static func setLaunchAtLogin(_ enabled: Bool) -> Bool {
+        let fm = FileManager.default
+        let url = launchAgentURL
+        if !enabled {
+            do {
+                if fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+                return true
+            } catch {
+                return false
+            }
+        }
+        let appExec = "/Applications/奶蛙文件删除器.app/Contents/MacOS/NaiwaFileDeleter"
+        let execPath = fm.isExecutableFile(atPath: appExec) ? appExec : (Bundle.main.executablePath ?? appExec)
+        let plist: [String: Any] = [
+            "Label": "com.naiwa.filedeleter",
+            "ProgramArguments": [execPath],
+            "RunAtLoad": true
+        ]
+        do {
+            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: url)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: - 生命周期与主循环
 
     func start() {
@@ -413,22 +580,25 @@ open -a "$APP_PATH" "$@"
         timer = t
 
         if !targetPath.isEmpty {
-            confirmEat(targetPath)
+            startSummonForFile(targetPath)
         } else if let warn = startupWarning {
-            showTemporaryBubble(warn, durationMs: 2600)
+            showTemporaryBubble(warn, durationMs: 2600, force: true)
         } else {
-            showTemporaryBubble("点我 Q 弹 / 连点5下大笑\n双击、拖文件或右键快速操作喂我～", durationMs: 4000)
+            showTemporaryBubble("点我 Q 弹 / 摸头戳肚各有惊喜\n双击、拖文件或右键快捷操作召唤我～", durationMs: 4000, force: true)
         }
     }
 
     func showFromStatusBar() {
         guard let win = window else { return }
+        userHidden = false
+        hiddenByFullscreen = false
         if !win.isVisible {
+            win.setFrameOrigin(clampedWindowOrigin(win.frame.origin))
             win.orderFrontRegardless()
         }
         if st == .peek {
             unpeekToIdle()
-        } else if st == .rest {
+        } else if st == .rest || st == .cry {
             setState(.idle)
             springPos = -0.06
             springVel = 0.32
@@ -436,29 +606,43 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    private func isBusyWithFileFlow() -> Bool {
+        return st == .dialog || st == .confirm || st == .eat || st == .deleting ||
+            st == .chew || st == .burp || st == .summonWalk || st == .summonGreet ||
+            st == .runAway || st == .throwOut
+    }
+
     func handleExternalURLs(_ urls: [URL]) {
         let localURLs = urls.filter { $0.isFileURL }
         guard !localURLs.isEmpty else { return }
-        showFromStatusBar()
+        userHidden = false
+        hiddenByFullscreen = false
         if localURLs.count > 1 {
-            if st == .idle {
-                showTemporaryBubble("一次只能吃一个文件哦～", durationMs: 2200)
+            if !isBusyWithFileFlow() {
+                showFromStatusBar()
+                if st == .idle {
+                    showTemporaryBubble("一次只能吃一个文件哦～", durationMs: 2200)
+                }
             }
             return
         }
         let path = localURLs[0].path
         guard Self.existsPath(path) else {
-            if st == .idle {
-                showTemporaryBubble("找不到这个文件：\n\(Self.shortName(path))", durationMs: 2400)
+            if !isBusyWithFileFlow() {
+                showFromStatusBar()
+                if st == .idle {
+                    showTemporaryBubble("找不到这个文件：\n\(Self.shortName(path))", durationMs: 2400)
+                }
             }
             return
         }
-        if st == .rest || st == .peek || st == .sad {
-            setState(.idle)
+        if isBusyWithFileFlow() {
+            if queuedSummonPath == nil {
+                queuedSummonPath = path
+            }
+            return
         }
-        guard st == .idle else { return }
-        bubbleText = ""
-        confirmEat(path)
+        startSummonForFile(path)
     }
 
     private func elapsedMs() -> Double {
@@ -468,6 +652,11 @@ open -a "$APP_PATH" "$@"
     private func setState(_ newState: PetState) {
         doubleClickWorkItem?.cancel()
         doubleClickWorkItem = nil
+        singleClickWorkItem?.cancel()
+        singleClickWorkItem = nil
+        if newState != .idle {
+            recentClickTimes.removeAll()
+        }
         st = newState
         t0 = ProcessInfo.processInfo.systemUptime
     }
@@ -477,14 +666,18 @@ open -a "$APP_PATH" "$@"
         pendingTick = tickN + Int(Double(ms) / 25.0)
     }
 
-    private func showTemporaryBubble(_ text: String, durationMs: Int) {
+    private func clearBubbleImmediate() {
+        bubbleText = ""
+        bubbleClearTick = -1
+    }
+
+    private func showTemporaryBubble(_ text: String, durationMs: Int, force: Bool = false) {
+        if !force && !bubblesEnabled { return }
         confirmTitle = ""
         confirmSubtitle = ""
         bubbleText = text
+        bubbleClearTick = tickN + max(10, Int(Double(durationMs) / 25.0))
         needsDisplay = true
-        later(durationMs) { [weak self] in
-            self?.clearBubbleIfIdle()
-        }
     }
 
     private func runPending() {
@@ -494,11 +687,27 @@ open -a "$APP_PATH" "$@"
             pendingAction = nil
             action?()
         }
+        if bubbleClearTick >= 0 && tickN >= bubbleClearTick {
+            bubbleClearTick = -1
+            if st == .idle || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
+                bubbleText = ""
+                needsDisplay = true
+            }
+        }
     }
 
     @objc private func onTick(_ sender: Timer) {
         tickN += 1
         runPending()
+
+        if tickN % 20 == 0 {
+            checkFullscreenAutoHide()
+        }
+
+        if !(window?.isVisible ?? false) {
+            return
+        }
+
         var redraw = false
 
         if abs(springPos) > 0.0008 || abs(springVel) > 0.0008 {
@@ -525,38 +734,90 @@ open -a "$APP_PATH" "$@"
                 redraw = true
             }
 
-            if !isBlinking && strollStepsLeft <= 0 && updateEyeTracking() {
-                redraw = true
-            }
+            updateHeadAndEyes(redraw: &redraw)
 
-            if autoStroll && !dragging && bubbleText.isEmpty && strollStepsLeft <= 0 && tickN >= nextStrollTick {
+            if autoStroll && !dragging && bubbleText.isEmpty && lookMode != 3 && strollStepsLeft <= 0 && tickN >= nextStrollTick {
                 strollStepsLeft = Int.random(in: 36...72)
                 strollDir = Bool.random() ? 1.0 : -1.0
-                nextStrollTick = tickN + Int.random(in: 180...340)
+                nextStrollTick = tickN + Int.random(in: 200...380)
             }
             if strollStepsLeft > 0 && !dragging {
                 if !isCursorOverFrog() {
                     stepStroll()
+                    if strollStepsLeft == 0 {
+                        lookMode = 1
+                        stareEndTick = tickN + 75
+                        if bubblesEnabled && Int.random(in: 0..<3) == 0 {
+                            showTemporaryBubble("盯——", durationMs: 1800)
+                        }
+                    }
                     redraw = true
                 } else if tickN % 2 == 0 {
                     redraw = true
                 }
+            } else {
+                if !dragging && bubbleText.isEmpty && tickN >= nextEmotionTick {
+                    nextEmotionTick = tickN + Int.random(in: 380...720)
+                    let roll = Int.random(in: 0..<100)
+                    if roll < 28 {
+                        startThink(quiet: true)
+                        return
+                    } else if roll < 56 {
+                        lookMode = 3
+                        glanceIdx = Int.random(in: 0..<3)
+                        stareEndTick = tickN + 72
+                        redraw = true
+                    } else if bubblesEnabled {
+                        showTemporaryBubble(Self.idleLines[Int.random(in: 0..<Self.idleLines.count)], durationMs: 2600)
+                    }
+                }
+                if tickN % 2 == 0 { redraw = true }
+            }
+
+        case .rest, .wave, .clap, .dance, .think:
+            if st == .wave && elapsedMs() > 1600 { returnToIdleWithStare(); return }
+            if st == .clap && elapsedMs() > 1700 { returnToIdleWithStare(); return }
+            if st == .dance && elapsedMs() > 4200 { returnToIdleWithStare(); return }
+            if st == .think && elapsedMs() > 2600 { returnToIdleWithStare(); return }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .cry:
+            if elapsedMs() > 2300 {
+                setState(.idle)
+                clearBubbleImmediate()
+                redraw = true
             } else if tickN % 2 == 0 {
                 redraw = true
             }
 
-        case .rest:
-            if tickN % 2 == 0 { redraw = true }
+        case .dropFall:
+            stepDropFall()
+            return
 
         case .sad:
             if elapsedMs() > 1800 {
                 setState(.idle)
-                bubbleText = ""
+                clearBubbleImmediate()
                 redraw = true
             }
 
         case .peek:
             if tickN % 4 == 0 { redraw = true }
+
+        case .summonWalk:
+            stepSummonWalk()
+            return
+
+        case .summonGreet:
+            if elapsedMs() >= 820 {
+                confirmEat(targetPath)
+                return
+            }
+            if tickN % 2 == 0 { redraw = true }
+
+        case .runAway:
+            stepRunAway()
+            return
 
         case .dialog, .confirm, .deleting:
             break
@@ -564,7 +825,7 @@ open -a "$APP_PATH" "$@"
         case .eat:
             let el = elapsedMs()
             if el > 380 && !bubbleText.isEmpty {
-                bubbleText = ""
+                clearBubbleImmediate()
                 redraw = true
             }
             if el <= 1050 {
@@ -572,31 +833,40 @@ open -a "$APP_PATH" "$@"
             }
             if el >= 1050 {
                 doDelete()
+                return
             }
 
         case .chew:
             let el = elapsedMs()
             chewN = Int(el / 160.0)
             redraw = true
-            if chewN >= 7 {
-                goLaugh(fromEating: true)
+            if chewN >= 6 {
+                goBurp()
+                return
+            }
+
+        case .burp:
+            redraw = true
+            if elapsedMs() >= 820 {
+                goLaugh(fromEating: true, shortOnly: false)
+                return
             }
 
         case .laugh:
             redraw = true
-            if elapsedMs() > 2200 {
-                if laughFromEating && autoThrowAfterEat {
+            if elapsedMs() > (laughShortOnly ? 1350 : 2100) {
+                if laughFromEating && runAwayAfterEat {
+                    goRunAway()
+                } else if laughFromEating && autoThrowAfterEat {
                     goThrow()
                 } else {
-                    setState(.idle)
                     targetIcon = nil
+                    returnToIdleWithStare()
                     if laughFromEating {
                         showTemporaryBubble("嗝～真香！\n还可以继续喂我哦～", durationMs: 2400)
-                    } else {
-                        bubbleText = ""
-                        needsDisplay = true
                     }
                 }
+                return
             }
 
         case .throwOut:
@@ -607,6 +877,78 @@ open -a "$APP_PATH" "$@"
         if redraw {
             needsDisplay = true
         }
+    }
+
+    private func returnToIdleWithStare() {
+        if let nextPath = queuedSummonPath {
+            queuedSummonPath = nil
+            startSummonForFile(nextPath)
+            return
+        }
+        setState(.idle)
+        clearBubbleImmediate()
+        lookMode = 1
+        stareEndTick = tickN + 60
+        needsDisplay = true
+    }
+
+    private func checkFullscreenAutoHide() {
+        guard let win = window else { return }
+        if !autoHideFullscreen {
+            if hiddenByFullscreen {
+                hiddenByFullscreen = false
+                if !userHidden && !win.isVisible {
+                    win.orderFrontRegardless()
+                    needsDisplay = true
+                }
+            }
+            return
+        }
+        if userHidden { return }
+        if st == .confirm || st == .eat || st == .deleting || st == .dialog ||
+            st == .summonWalk || st == .summonGreet || st == .runAway || st == .throwOut {
+            return
+        }
+
+        let isFs = isAnotherAppFullscreen()
+        if isFs && win.isVisible {
+            hiddenByFullscreen = true
+            win.orderOut(nil)
+        } else if !isFs && hiddenByFullscreen {
+            hiddenByFullscreen = false
+            win.orderFrontRegardless()
+            needsDisplay = true
+        }
+    }
+
+    private func isAnotherAppFullscreen() -> Bool {
+        let selfPid = ProcessInfo.processInfo.processIdentifier
+        guard let petScreen = window?.screen ?? NSScreen.main,
+              let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        let mainHeight = NSScreen.screens.first?.frame.height ?? petScreen.frame.height
+        let petCgRect = CGRect(
+            x: petScreen.frame.minX,
+            y: mainHeight - petScreen.frame.maxY,
+            width: petScreen.frame.width,
+            height: petScreen.frame.height
+        )
+        for info in infoList {
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != selfPid else { continue }
+            guard let layer = info[kCGWindowLayer as String] as? Int, layer == 0 else { continue }
+            let owner = (info[kCGWindowOwnerName as String] as? String) ?? ""
+            if owner == "Dock" || owner == "Window Server" || owner == "ControlCenter" || owner == "NotificationCenter" {
+                continue
+            }
+            guard let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
+                  let bounds = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else { continue }
+            let inter = bounds.intersection(petCgRect)
+            if !inter.isNull && inter.width >= petCgRect.width - 4.0 && inter.height >= petCgRect.height - 4.0 {
+                return true
+            }
+        }
+        return false
     }
 
     private func isCursorOverFrog() -> Bool {
@@ -631,6 +973,51 @@ open -a "$APP_PATH" "$@"
         return (dst, scaleX, scaleY)
     }
 
+    private func updateHeadAndEyes(redraw: inout Bool) {
+        if strollStepsLeft > 0 && !isCursorOverFrog() {
+            lookMode = 0
+            facingRight = (strollDir > 0)
+            return
+        }
+        guard let win = window else { return }
+        let mouseScreen = NSEvent.mouseLocation
+        let winFrame = win.frame
+        let bodyCx = winFrame.origin.x + winWidth / 2.0
+        let bodyCy = winFrame.origin.y + (winHeight - frogTop - frogSize * 0.42)
+        let dx = mouseScreen.x - bodyCx
+        let dyScreen = mouseScreen.y - bodyCy
+        let dist = hypot(dx, dyScreen)
+
+        if dx > 52.0 * sizeScale && !facingRight {
+            facingRight = true
+            redraw = true
+        } else if dx < -52.0 * sizeScale && facingRight {
+            facingRight = false
+            redraw = true
+        }
+
+        let prevMode = lookMode
+        if stareEndTick > tickN {
+            if lookMode != 1 && lookMode != 3 { lookMode = 1 }
+        } else {
+            if tickN >= nextStareTick && bubbleText.isEmpty && !dragging {
+                lookMode = 1
+                stareEndTick = tickN + Int.random(in: 60...96)
+                nextStareTick = tickN + Int.random(in: 320...560)
+            } else if dist < frogSize * 0.92 || (abs(dx) < frogSize * 0.44 && dist < frogSize * 1.48) {
+                lookMode = (dyScreen > frogSize * 0.16) ? 2 : 1
+            } else {
+                lookMode = 0
+            }
+        }
+
+        if prevMode != lookMode { redraw = true }
+
+        if !isBlinking && lookMode == 0 && updateEyeTracking() {
+            redraw = true
+        }
+    }
+
     private func updateEyeTracking() -> Bool {
         guard let win = window else { return false }
         let geom = currentIdleGeometry()
@@ -638,7 +1025,8 @@ open -a "$APP_PATH" "$@"
         let mouseScreen = NSEvent.mouseLocation
         let winOrigin = win.frame.origin
 
-        let pupilWinX = dst.origin.x + Self.pupilCenterNorm.x * dst.width
+        let pxNorm = facingRight ? (1.0 - Self.pupilCenterNorm.x) : Self.pupilCenterNorm.x
+        let pupilWinX = dst.origin.x + pxNorm * dst.width
         let pupilWinYTop = dst.origin.y + Self.pupilCenterNorm.y * dst.height
         let pupilScreenX = winOrigin.x + pupilWinX
         let pupilScreenY = winOrigin.y + (winHeight - pupilWinYTop)
@@ -673,6 +1061,132 @@ open -a "$APP_PATH" "$@"
         }
     }
 
+    // MARK: - 视频同款召唤演出
+
+    private func startSummonForFile(_ path: String) {
+        guard let win = window else { return }
+        guard let identity = Self.fileIdentity(path) else {
+            showFromStatusBar()
+            setState(.idle)
+            showTemporaryBubble("找不到这个文件了…", durationMs: 2200)
+            return
+        }
+        userHidden = false
+        hiddenByFullscreen = false
+        strollStepsLeft = 0
+        targetPath = path
+        confirmedIdentity = identity
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        icon.size = NSSize(width: 128, height: 128)
+        targetIcon = icon
+        clearBubbleImmediate()
+        confirmTitle = ""
+        confirmSubtitle = ""
+
+        let cur = NSEvent.mouseLocation
+        let scr = NSScreen.screens.first(where: { $0.frame.contains(cur) }) ?? win.screen ?? NSScreen.main
+        let vf = scr?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let desiredX = cur.x - winWidth / 2.0 - 56.0 * sizeScale
+        let desiredY = cur.y - (winHeight - frogTop - frogSize * 0.45)
+        let clampedTarget = clampedWindowOrigin(NSPoint(x: desiredX, y: desiredY))
+        summonTargetOrigin = clampedTarget
+        pointCardOnLeft = (clampedTarget.x + winWidth * 0.85 > vf.maxX - 20.0 * sizeScale)
+
+        if !win.isVisible {
+            win.setFrameOrigin(NSPoint(x: vf.maxX - 24.0 * sizeScale, y: clampedTarget.y))
+            win.orderFrontRegardless()
+        } else if st == .peek {
+            win.setFrameOrigin(NSPoint(x: vf.maxX - winWidth, y: win.frame.origin.y))
+        }
+
+        facingRight = (summonTargetOrigin.x >= win.frame.origin.x)
+        summonStepSfxTick = tickN
+        setState(.summonWalk)
+        needsDisplay = true
+    }
+
+    private func stepSummonWalk() {
+        guard let win = window else { return }
+        let origin = win.frame.origin
+        let dx = summonTargetOrigin.x - origin.x
+        let dy = summonTargetOrigin.y - origin.y
+        let dist = hypot(dx, dy)
+        let speed = 13.5 * sizeScale
+
+        if tickN - summonStepSfxTick >= 6 {
+            summonStepSfxTick = tickN
+            playSound(sdStep)
+        }
+
+        if dist <= speed {
+            win.setFrameOrigin(summonTargetOrigin)
+            setState(.summonGreet)
+            playSound(sdLaugh)
+            needsDisplay = true
+            return
+        }
+
+        facingRight = (dx >= 0)
+        let next = NSPoint(x: origin.x + dx / dist * speed, y: origin.y + dy / dist * speed)
+        win.setFrameOrigin(next)
+        needsDisplay = true
+    }
+
+    private func goRunAway() {
+        targetIcon = nil
+        confirmTitle = ""
+        confirmSubtitle = ""
+        clearBubbleImmediate()
+        runAwayDir = -1.0
+        facingRight = (runAwayDir > 0)
+        summonStepSfxTick = tickN
+        setState(.runAway)
+        needsDisplay = true
+    }
+
+    private func stepRunAway() {
+        guard let win = window else { return }
+        let speed = max(8.0, 17.0 * sizeScale)
+        var origin = win.frame.origin
+        origin.x += runAwayDir * speed
+        win.setFrameOrigin(origin)
+
+        if tickN - summonStepSfxTick >= 5 {
+            summonStepSfxTick = tickN
+            playSound(sdStep)
+        }
+
+        let sf = (win.screen ?? NSScreen.main)?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        if origin.x < sf.minX - winWidth - 20.0 || origin.x > sf.maxX + 20.0 {
+            setState(.idle)
+            userHidden = true
+            win.orderOut(nil)
+            return
+        }
+        needsDisplay = true
+    }
+
+    private func stepDropFall() {
+        guard let win = window else { return }
+        fallVy -= 2.9 * sizeScale
+        var origin = win.frame.origin
+        origin.y += fallVy
+        if origin.y <= fallTargetOriginY {
+            origin.y = fallTargetOriginY
+            win.setFrameOrigin(origin)
+            springPos = -0.15
+            springVel = 0.45
+            setState(.cry)
+            playSound(sdCry)
+            showTemporaryBubble(Bool.random() ? "呜呜呜摔疼了…" : "轻点扔嘛！屁股都要摔扁啦！", durationMs: 2200, force: true)
+            needsDisplay = true
+            return
+        }
+        win.setFrameOrigin(origin)
+        needsDisplay = true
+    }
+
     private func clearBubbleIfIdle() {
         if st == .idle {
             bubbleText = ""
@@ -684,10 +1198,12 @@ open -a "$APP_PATH" "$@"
 
     private func enterPeekMode() {
         guard let win = window else { return }
+        userHidden = false
+        hiddenByFullscreen = false
         strollStepsLeft = 0
         confirmTitle = ""
         confirmSubtitle = ""
-        bubbleText = ""
+        clearBubbleImmediate()
         let vf = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         var ny = win.frame.origin.y
         if ny + winHeight > vf.maxY { ny = vf.maxY - winHeight }
@@ -709,7 +1225,52 @@ open -a "$APP_PATH" "$@"
         needsDisplay = true
     }
 
+    private func resetToBottomRight() {
+        guard let win = window else { return }
+        userHidden = false
+        hiddenByFullscreen = false
+        strollStepsLeft = 0
+        let vf = (NSScreen.main ?? win.screen)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let nx = vf.maxX - winWidth - 30.0 * sizeScale
+        let ny = vf.minY + 30.0 * sizeScale
+        win.setFrameOrigin(NSPoint(x: nx, y: ny))
+        win.orderFrontRegardless()
+        setState(.idle)
+        lookMode = 1
+        stareEndTick = tickN + 60
+        springPos = -0.07
+        springVel = 0.34
+        showTemporaryBubble("归位啦！随时准备干饭～", durationMs: 2000)
+    }
+
     // MARK: - 拖放文件支持
+
+    private func bitmapRep(for image: NSImage) -> NSBitmapImageRep? {
+        let key = ObjectIdentifier(image)
+        if let cached = bitmapRepCache[key] { return cached }
+        if image === imgIdle, let rep = idleBitmapRep {
+            bitmapRepCache[key] = rep
+            return rep
+        }
+        if let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+            bitmapRepCache[key] = rep
+            return rep
+        }
+        return nil
+    }
+
+    private func activeIdleSprite() -> (image: NSImage, flipX: Bool) {
+        if strollStepsLeft > 0 && !isCursorOverFrog() {
+            return (imgWalks[(tickN / 4) % 8], strollDir > 0)
+        }
+        if isBlinking {
+            return (imgBlink, lookMode == 0 && facingRight)
+        }
+        if lookMode == 1 { return (imgLookFront, false) }
+        if lookMode == 2 { return (imgLookListen, false) }
+        if lookMode == 3 { return (imgLooks[glanceIdx % imgLooks.count], false) }
+        return (imgIdleNoPupil, facingRight)
+    }
 
     private func isOpaqueOnFrog(_ pointInWindow: NSPoint) -> Bool {
         let p = convert(pointInWindow, from: nil)
@@ -717,11 +1278,29 @@ open -a "$APP_PATH" "$@"
             ? NSRect(x: winWidth - frogSize, y: frogTop, width: frogSize, height: frogSize)
             : currentIdleGeometry().dst
         guard frogRect.contains(p) else { return false }
-        if st != .idle { return true }
-        guard let rep = idleBitmapRep, rep.pixelsWide > 0, rep.pixelsHigh > 0 else {
+
+        let targetImg: NSImage
+        let isFlippedX: Bool
+        switch st {
+        case .idle:
+            let active = activeIdleSprite()
+            targetImg = (active.image === imgIdleNoPupil) ? imgIdle : active.image
+            isFlippedX = active.flipX
+        case .rest: targetImg = imgRest; isFlippedX = false
+        case .peek: targetImg = imgPeek; isFlippedX = false
+        case .sad, .cry: targetImg = imgSad; isFlippedX = false
+        case .wave: targetImg = imgWaves[(tickN / 5) % imgWaves.count]; isFlippedX = false
+        case .clap: targetImg = imgClaps[(tickN / 5) % imgClaps.count]; isFlippedX = false
+        case .dance: targetImg = imgDances[(tickN / 4) % imgDances.count]; isFlippedX = false
+        case .think: targetImg = imgThinks[(tickN / 9) % imgThinks.count]; isFlippedX = false
+        default: return true
+        }
+
+        guard let rep = bitmapRep(for: targetImg), rep.pixelsWide > 0, rep.pixelsHigh > 0 else {
             return true
         }
-        let u = (p.x - frogRect.minX) / frogRect.width
+        var u = (p.x - frogRect.minX) / frogRect.width
+        if isFlippedX { u = 1.0 - u }
         let v = (p.y - frogRect.minY) / frogRect.height
         let px = min(rep.pixelsWide - 1, max(0, Int(u * CGFloat(rep.pixelsWide))))
         let py = min(rep.pixelsHigh - 1, max(0, Int(v * CGFloat(rep.pixelsHigh))))
@@ -732,7 +1311,8 @@ open -a "$APP_PATH" "$@"
     }
 
     private func canAcceptDropNow() -> Bool {
-        return st == .idle || st == .rest || st == .peek || st == .sad
+        return st == .idle || st == .rest || st == .peek || st == .sad ||
+            st == .wave || st == .clap || st == .dance || st == .think || st == .cry
     }
 
     private func dragOperation(for sender: NSDraggingInfo) -> NSDragOperation {
@@ -764,7 +1344,8 @@ open -a "$APP_PATH" "$@"
         }
         guard urls.count == 1, Self.existsPath(urls[0].path) else { return false }
         if st != .idle { setState(.idle) }
-        bubbleText = ""
+        clearBubbleImmediate()
+        pointCardOnLeft = false
         confirmEat(urls[0].path)
         return true
     }
@@ -781,24 +1362,41 @@ open -a "$APP_PATH" "$@"
     // MARK: - 鼠标交互与共享菜单
 
     override func mouseDown(with event: NSEvent) {
-        if st == .throwOut || st == .deleting { return }
+        if st == .throwOut || st == .deleting || st == .summonWalk || st == .runAway || st == .dropFall { return }
+        if !recentClickTimes.isEmpty {
+            singleClickWorkItem?.cancel()
+            singleClickWorkItem = nil
+        }
         strollStepsLeft = 0
         dragging = true
         moved = false
         downScreen = NSEvent.mouseLocation
         downWin = window?.frame.origin ?? .zero
+        lastDragScreenY = downScreen.y
+        lastDragUptime = ProcessInfo.processInfo.systemUptime
+        dragVyScreen = 0.0
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if !dragging || st == .throwOut || st == .dialog || st == .deleting { return }
+        if !dragging || st == .throwOut || st == .dialog || st == .deleting || st == .summonWalk || st == .runAway || st == .dropFall { return }
         let cur = NSEvent.mouseLocation
+        let now = ProcessInfo.processInfo.systemUptime
+        let dt = max(0.008, now - lastDragUptime)
+        let instVy = (cur.y - lastDragScreenY) / CGFloat(dt / 0.025)
+        dragVyScreen = dragVyScreen * 0.55 + instVy * 0.45
+        lastDragScreenY = cur.y
+        lastDragUptime = now
+
         let dx = cur.x - downScreen.x
         let dy = cur.y - downScreen.y
         if !moved && (abs(dx) > 4 || abs(dy) > 4) {
             moved = true
             doubleClickWorkItem?.cancel()
             doubleClickWorkItem = nil
-            if st == .peek || st == .rest {
+            singleClickWorkItem?.cancel()
+            singleClickWorkItem = nil
+            recentClickTimes.removeAll()
+            if st == .peek || st == .rest || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
                 setState(.idle)
             }
         }
@@ -847,6 +1445,19 @@ open -a "$APP_PATH" "$@"
         let wasMoved = moved
         dragging = false
         if wasMoved {
+            if let win = window, st == .idle {
+                let vf = (win.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+                let groundOriginY = vf.minY + 26.0 * sizeScale
+                let flickedFast = (dragVyScreen > 9.5 || dragVyScreen < -11.5)
+                let droppedHigh = (win.frame.origin.y > groundOriginY + 110.0 * sizeScale && (dragVyScreen > 5.5 || dragVyScreen < -7.5))
+                if flickedFast || droppedHigh {
+                    fallTargetOriginY = groundOriginY
+                    fallVy = max(-6.0 * sizeScale, min(8.0 * sizeScale, dragVyScreen * 0.6))
+                    setState(.dropFall)
+                    needsDisplay = true
+                    return
+                }
+            }
             springPos = -0.07
             springVel = 0.36
             needsDisplay = true
@@ -857,11 +1468,7 @@ open -a "$APP_PATH" "$@"
         if st == .confirm {
             for (i, rect) in btnRects.enumerated() {
                 if rect.contains(p) {
-                    if i == 0 {
-                        startEat()
-                    } else {
-                        refuse()
-                    }
+                    if i == 0 { startEat() } else { refuse() }
                     return
                 }
             }
@@ -871,20 +1478,21 @@ open -a "$APP_PATH" "$@"
             unpeekToIdle()
             return
         }
-        if st == .rest || st == .sad {
+        if st == .rest || st == .sad || st == .wave || st == .clap || st == .dance || st == .think || st == .cry {
             setState(.idle)
-            bubbleText = ""
+            clearBubbleImmediate()
             springPos = 0.07
             springVel = -0.32
             needsDisplay = true
             return
         }
         if st == .idle {
-            handleIdleClick()
+            let ry = (p.y - frogTop) / frogSize
+            handleIdleClick(ry: ry)
         }
     }
 
-    private func handleIdleClick() {
+    private func handleIdleClick(ry: CGFloat) {
         let now = ProcessInfo.processInfo.systemUptime
         recentClickTimes = recentClickTimes.filter { now - $0 <= 2.5 }
         recentClickTimes.append(now)
@@ -896,14 +1504,26 @@ open -a "$APP_PATH" "$@"
         if recentClickTimes.count >= 5 {
             doubleClickWorkItem?.cancel()
             doubleClickWorkItem = nil
+            singleClickWorkItem?.cancel()
+            singleClickWorkItem = nil
             recentClickTimes.removeAll()
-            goLaugh(fromEating: false)
+            goLaugh(fromEating: false, shortOnly: false)
             return
         }
 
         let n = recentClickTimes.count
-        let dblGap = min(0.38, max(0.22, NSEvent.doubleClickInterval))
-        if n >= 2 && (recentClickTimes[n - 1] - recentClickTimes[n - 2]) <= dblGap {
+        let dblGap = min(0.35, max(0.22, NSEvent.doubleClickInterval))
+        if n == 1 {
+            singleClickWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                guard let self = self, self.st == .idle, self.recentClickTimes.count == 1 else { return }
+                self.triggerZoneReaction(ry: ry)
+            }
+            singleClickWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + dblGap + 0.035, execute: item)
+        } else if n >= 2 && (recentClickTimes[n - 1] - recentClickTimes[n - 2]) <= dblGap {
+            singleClickWorkItem?.cancel()
+            singleClickWorkItem = nil
             if n == 2 {
                 doubleClickWorkItem?.cancel()
                 let item = DispatchWorkItem { [weak self] in
@@ -912,12 +1532,69 @@ open -a "$APP_PATH" "$@"
                     self.askFile()
                 }
                 doubleClickWorkItem = item
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: item)
+                DispatchQueue.main.asyncAfter(deadline: .now() + dblGap, execute: item)
             } else {
                 doubleClickWorkItem?.cancel()
                 doubleClickWorkItem = nil
             }
+        } else {
+            recentClickTimes = [now]
+            singleClickWorkItem?.cancel()
+            let item = DispatchWorkItem { [weak self] in
+                guard let self = self, self.st == .idle, self.recentClickTimes.count == 1 else { return }
+                self.triggerZoneReaction(ry: ry)
+            }
+            singleClickWorkItem = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + dblGap + 0.035, execute: item)
         }
+    }
+
+    private func triggerZoneReaction(ry: CGFloat) {
+        recentClickTimes.removeAll()
+        if ry < 0.34 {
+            startWave(quiet: true)
+            let headMsgs = ["嘿嘿～摸头长高高！", "再摸就要变聪明蛙啦", "好舒服呀～给你挥挥手"]
+            showTemporaryBubble(headMsgs[Int.random(in: 0..<headMsgs.count)], durationMs: 1600)
+        } else if ry < 0.72 {
+            let bellyMsgs = ["哈哈别戳我肚肚！", "好痒呀别闹～", "Q 弹小肚皮！"]
+            goLaugh(fromEating: false, shortOnly: true)
+            showTemporaryBubble(bellyMsgs[Int.random(in: 0..<bellyMsgs.count)], durationMs: 1400)
+        } else {
+            startClap(quiet: true)
+            let footMsgs = ["给你鼓鼓掌！", "啪唧啪唧～今天也很棒！", "脚脚都要被你点痒啦"]
+            showTemporaryBubble(footMsgs[Int.random(in: 0..<footMsgs.count)], durationMs: 1600)
+        }
+    }
+
+    private func startWave(quiet: Bool) {
+        strollStepsLeft = 0
+        setState(.wave)
+        if !quiet { showTemporaryBubble("嗨嗨～你好呀！", durationMs: 1600) }
+        needsDisplay = true
+    }
+
+    private func startClap(quiet: Bool) {
+        strollStepsLeft = 0
+        setState(.clap)
+        if !quiet { showTemporaryBubble("啪唧啪唧～好耶！", durationMs: 1700) }
+        needsDisplay = true
+    }
+
+    private func startDance() {
+        strollStepsLeft = 0
+        setState(.dance)
+        showTemporaryBubble("看我跳支魔性小舞～♪", durationMs: 3600)
+        needsDisplay = true
+    }
+
+    private func startThink(quiet: Bool) {
+        strollStepsLeft = 0
+        setState(.think)
+        if !quiet {
+            let msgs = ["嗯…今天吃点啥废文件呢？", "让我想想…是不是该清理桌面了？"]
+            showTemporaryBubble(msgs[Int.random(in: 0..<msgs.count)], durationMs: 2400)
+        }
+        needsDisplay = true
     }
 
     func populateMenu(_ menu: NSMenu) {
@@ -929,7 +1606,8 @@ open -a "$APP_PATH" "$@"
         visItem.target = self
         menu.addItem(visItem)
 
-        let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad)
+        let canInteract = (st == .idle || st == .rest || st == .peek || st == .sad ||
+            st == .wave || st == .clap || st == .dance || st == .think || st == .cry)
         let feedItem = NSMenuItem(title: "喂它吃个文件…", action: #selector(menuAskFile), keyEquivalent: "")
         feedItem.target = self
         feedItem.isEnabled = canInteract
@@ -938,7 +1616,20 @@ open -a "$APP_PATH" "$@"
         let actSub = NSMenu(title: "动作表演")
         actSub.autoenablesItems = false
         for (title, sel) in [
+            ("跳舞表演", #selector(menuDanceNow)),
+            ("挥手打招呼", #selector(menuWaveNow)),
+            ("鼓掌喝彩", #selector(menuClapNow)),
+            ("托腮思考", #selector(menuThinkNow)),
             ("捧腹大笑！", #selector(menuLaughNow)),
+            ("委屈哭泣", #selector(menuCryNow))
+        ] {
+            let ai = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            ai.target = self
+            ai.isEnabled = canInteract
+            actSub.addItem(ai)
+        }
+        actSub.addItem(.separator())
+        for (title, sel) in [
             ("躺平休息", #selector(menuRestPose)),
             ("右贴边探头", #selector(menuPeekPose)),
             ("恢复站立", #selector(menuIdlePose))
@@ -960,15 +1651,52 @@ open -a "$APP_PATH" "$@"
         strollItem.state = autoStroll ? .on : .off
         menu.addItem(strollItem)
 
-        let finderItem = NSMenuItem(title: "访达右键「喂给奶娃吃」", action: #selector(menuToggleFinderService), keyEquivalent: "")
+        let bubbleItem = NSMenuItem(title: "气泡台词", action: #selector(menuToggleBubbles), keyEquivalent: "")
+        bubbleItem.target = self
+        bubbleItem.state = bubblesEnabled ? .on : .off
+        menu.addItem(bubbleItem)
+
+        let finderItem = NSMenuItem(title: "访达右键「召唤奶蛙删掉文件」", action: #selector(menuToggleFinderService), keyEquivalent: "")
         finderItem.target = self
         finderItem.state = Self.isFinderServiceInstalled() ? .on : .off
         menu.addItem(finderItem)
+
+        let runAwayItem = NSMenuItem(title: "吃完哒哒跑走（召唤模式）", action: #selector(menuToggleRunAway), keyEquivalent: "")
+        runAwayItem.target = self
+        runAwayItem.state = runAwayAfterEat ? .on : .off
+        menu.addItem(runAwayItem)
 
         let autoItem = NSMenuItem(title: "吃完后旋转飞走退出", action: #selector(menuToggleAutoThrow), keyEquivalent: "")
         autoItem.target = self
         autoItem.state = autoThrowAfterEat ? .on : .off
         menu.addItem(autoItem)
+
+        menu.addItem(.separator())
+
+        let fsItem = NSMenuItem(title: "全屏应用时自动隐藏", action: #selector(menuToggleFullscreenHide), keyEquivalent: "")
+        fsItem.target = self
+        fsItem.state = autoHideFullscreen ? .on : .off
+        menu.addItem(fsItem)
+
+        let muteItem = NSMenuItem(title: "音效静音", action: #selector(menuToggleMute), keyEquivalent: "")
+        muteItem.target = self
+        muteItem.state = soundMuted ? .on : .off
+        menu.addItem(muteItem)
+
+        let topItem = NSMenuItem(title: "始终置顶", action: #selector(menuToggleAlwaysOnTop), keyEquivalent: "")
+        topItem.target = self
+        topItem.state = alwaysOnTop ? .on : .off
+        menu.addItem(topItem)
+
+        let loginItem = NSMenuItem(title: "开机自启", action: #selector(menuToggleLaunchAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = Self.isLaunchAtLoginEnabled() ? .on : .off
+        menu.addItem(loginItem)
+
+        let resetItem = NSMenuItem(title: "一键归位到右下角", action: #selector(menuResetPosition), keyEquivalent: "")
+        resetItem.target = self
+        resetItem.isEnabled = (st != .throwOut && st != .deleting)
+        menu.addItem(resetItem)
 
         let sizeSubmenu = NSMenu(title: "大小")
         sizeSubmenu.autoenablesItems = false
@@ -996,7 +1724,7 @@ open -a "$APP_PATH" "$@"
     }
 
     override func rightMouseUp(with event: NSEvent) {
-        guard st != .throwOut && st != .deleting else { return }
+        guard st != .throwOut && st != .deleting && st != .summonWalk && st != .runAway else { return }
         let menu = NSMenu(title: "奶蛙菜单")
         populateMenu(menu)
         NSMenu.popUpContextMenu(menu, with: event, for: self)
@@ -1005,6 +1733,7 @@ open -a "$APP_PATH" "$@"
     @objc private func menuToggleVisible() {
         guard let win = window else { return }
         if win.isVisible {
+            userHidden = true
             win.orderOut(nil)
         } else {
             showFromStatusBar()
@@ -1013,44 +1742,58 @@ open -a "$APP_PATH" "$@"
 
     @objc private func menuAskFile() {
         showFromStatusBar()
-        if st == .idle {
-            askFile()
-        }
+        if st != .idle { setState(.idle) }
+        askFile()
     }
+
+    @objc private func menuDanceNow() { showFromStatusBar(); startDance() }
+    @objc private func menuWaveNow() { showFromStatusBar(); startWave(quiet: false) }
+    @objc private func menuClapNow() { showFromStatusBar(); startClap(quiet: false) }
+    @objc private func menuThinkNow() { showFromStatusBar(); startThink(quiet: false) }
 
     @objc private func menuLaughNow() {
         showFromStatusBar()
-        if st == .idle {
-            goLaugh(fromEating: false)
-        }
+        goLaugh(fromEating: false, shortOnly: false)
+    }
+
+    @objc private func menuCryNow() {
+        showFromStatusBar()
+        setState(.cry)
+        playSound(sdCry)
+        showTemporaryBubble("呜呜呜…求安慰…", durationMs: 2200, force: true)
+        needsDisplay = true
     }
 
     @objc private func menuRestPose() {
         showFromStatusBar()
         strollStepsLeft = 0
-        bubbleText = ""
+        clearBubbleImmediate()
         setState(.rest)
         needsDisplay = true
     }
 
-    @objc private func menuPeekPose() {
-        enterPeekMode()
-    }
+    @objc private func menuPeekPose() { enterPeekMode() }
 
     @objc private func menuIdlePose() {
         showFromStatusBar()
-        setState(.idle)
-        bubbleText = ""
-        needsDisplay = true
+        returnToIdleWithStare()
     }
 
     @objc private func menuToggleStroll() {
         autoStroll.toggle()
-        if !autoStroll {
-            strollStepsLeft = 0
-        }
+        if !autoStroll { strollStepsLeft = 0 }
         if st == .idle && (window?.isVisible ?? false) {
             showTemporaryBubble(autoStroll ? "好嘞～我闲着就溜达两步！" : "好嘞～我就乖乖站着！", durationMs: 2000)
+        }
+    }
+
+    @objc private func menuToggleBubbles() {
+        bubblesEnabled.toggle()
+        if !bubblesEnabled {
+            clearBubbleImmediate()
+            needsDisplay = true
+        } else if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble("气泡台词已开启～", durationMs: 1800, force: true)
         }
     }
 
@@ -1061,19 +1804,56 @@ open -a "$APP_PATH" "$@"
             if !ok {
                 showTemporaryBubble("配置访达右键失败…", durationMs: 2200)
             } else if next {
-                showTemporaryBubble("已安装！在访达右键文件\n选「快速操作 → 喂给奶娃吃」～", durationMs: 2800)
+                showTemporaryBubble("已安装！在访达右键文件\n选「快速操作 → 召唤奶蛙删掉文件」～", durationMs: 2800)
             } else {
-                showTemporaryBubble("已移除访达右键「喂给奶娃吃」", durationMs: 2000)
+                showTemporaryBubble("已移除访达右键「召唤奶蛙删掉文件」", durationMs: 2000)
             }
+        }
+    }
+
+    @objc private func menuToggleRunAway() {
+        runAwayAfterEat.toggle()
+        if runAwayAfterEat { autoThrowAfterEat = false }
+        if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble(runAwayAfterEat ? "好嘞～下次吃完哒哒跑出屏幕！" : "好嘞～吃完会留在桌面陪你！", durationMs: 2200)
         }
     }
 
     @objc private func menuToggleAutoThrow() {
         autoThrowAfterEat.toggle()
+        if autoThrowAfterEat { runAwayAfterEat = false }
         if st == .idle && (window?.isVisible ?? false) {
-            let msg = autoThrowAfterEat ? "好嘞～下次吃完就飞走！" : "好嘞～吃完会留在桌面陪你！"
+            let msg = autoThrowAfterEat ? "好嘞～下次吃完就旋转飞走！" : "好嘞～已取消飞走退出！"
             showTemporaryBubble(msg, durationMs: 2000)
         }
+    }
+
+    @objc private func menuToggleFullscreenHide() {
+        autoHideFullscreen.toggle()
+    }
+
+    @objc private func menuToggleMute() {
+        soundMuted.toggle()
+        if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble(soundMuted ? "已静音，我悄悄陪你～" : "音效已恢复！", durationMs: 1800)
+        }
+    }
+
+    @objc private func menuToggleAlwaysOnTop() {
+        alwaysOnTop.toggle()
+        window?.level = alwaysOnTop ? .floating : .normal
+    }
+
+    @objc private func menuToggleLaunchAtLogin() {
+        let next = !Self.isLaunchAtLoginEnabled()
+        _ = Self.setLaunchAtLogin(next)
+        if st == .idle && (window?.isVisible ?? false) {
+            showTemporaryBubble(next ? "已开启开机自启！" : "已取消开机自启", durationMs: 1800)
+        }
+    }
+
+    @objc private func menuResetPosition() {
+        resetToBottomRight()
     }
 
     @objc private func menuChangeSize(_ sender: NSMenuItem) {
@@ -1113,6 +1893,7 @@ open -a "$APP_PATH" "$@"
     private func askFile() {
         confirmTitle = ""
         confirmSubtitle = ""
+        bubbleClearTick = -1
         bubbleText = "你想让我吃掉什么呀？\n挑一个倒霉鬼给我～"
         setState(.dialog)
         needsDisplay = true
@@ -1134,7 +1915,9 @@ open -a "$APP_PATH" "$@"
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
 
         let resp = panel.runModal()
+        guard st == .dialog else { return }
         if resp == .OK, let url = panel.url, Self.existsPath(url.path) {
+            pointCardOnLeft = false
             confirmEat(url.path)
             return
         }
@@ -1183,7 +1966,7 @@ open -a "$APP_PATH" "$@"
         setState(.confirm)
         confirmTitle = "是它吗？"
         confirmSubtitle = Self.shortName(path)
-        bubbleText = ""
+        clearBubbleImmediate()
         needsDisplay = true
     }
 
@@ -1203,6 +1986,7 @@ open -a "$APP_PATH" "$@"
         confirmSubtitle = ""
         bubbleText = "啊——张嘴！"
         setState(.eat)
+        playSound(sdSlurp)
         needsDisplay = true
         later(420) { [weak self] in
             self?.playSound(self?.sdGulp)
@@ -1254,13 +2038,26 @@ open -a "$APP_PATH" "$@"
         }
     }
 
-    private func goLaugh(fromEating: Bool) {
+    private func goBurp() {
+        targetIcon = nil
+        setState(.burp)
+        bubbleText = "嗝～"
+        springPos = -0.09
+        springVel = 0.36
+        playSound(sdBurp)
+        needsDisplay = true
+    }
+
+    private func goLaugh(fromEating: Bool, shortOnly: Bool) {
         laughFromEating = fromEating
+        laughShortOnly = shortOnly
         setState(.laugh)
         targetIcon = nil
         confirmTitle = ""
         confirmSubtitle = ""
-        bubbleText = fromEating ? "嗝～真香！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！"
+        if !shortOnly {
+            bubbleText = fromEating ? "嗝～真香！\n哇哈哈哈哈哈！" : "哇哈哈哈哈哈！"
+        }
         playSound(sdLaugh)
         needsDisplay = true
     }
@@ -1270,7 +2067,7 @@ open -a "$APP_PATH" "$@"
         targetIcon = nil
         confirmTitle = ""
         confirmSubtitle = ""
-        bubbleText = ""
+        clearBubbleImmediate()
         tvx = 22.0 * sizeScale
         tvy = 24.0 * sizeScale
         rotIdx = 0
@@ -1308,19 +2105,12 @@ open -a "$APP_PATH" "$@"
 
     private func laughImageForElapsed(_ el: Double) -> NSImage {
         let idx: Int
-        if el < 280 {
-            idx = 0
-        } else if el < 640 {
-            idx = 1
-        } else if el < 1050 {
-            idx = 2
-        } else if el < 1450 {
-            idx = 3
-        } else if el < 1820 {
-            idx = 4
-        } else {
-            idx = 5
-        }
+        if el < 280 { idx = 0 }
+        else if el < 640 { idx = 1 }
+        else if el < 1050 { idx = 2 }
+        else if el < 1450 { idx = 3 }
+        else if el < 1820 { idx = 4 }
+        else { idx = 5 }
         return imgLaughs[min(idx, imgLaughs.count - 1)]
     }
 
@@ -1351,16 +2141,51 @@ open -a "$APP_PATH" "$@"
                 } else {
                     if isBlinking {
                         img = imgBlink
+                        flipX = (lookMode == 0 && facingRight)
+                    } else if lookMode == 1 {
+                        img = imgLookFront
+                    } else if lookMode == 2 {
+                        img = imgLookListen
+                    } else if lookMode == 3 {
+                        img = imgLooks[glanceIdx % imgLooks.count]
                     } else {
                         img = imgIdleNoPupil
                         drawEyes = true
+                        flipX = facingRight
                     }
                     let breath = sin(CGFloat(tickN) * 0.14)
                     scaleX = 1.0 + 0.010 * breath + springPos
                     scaleY = 1.0 - 0.008 * breath - springPos * 0.85
                 }
+            case .summonWalk:
+                img = imgRuns[(tickN / 3) % imgRuns.count]
+                flipX = facingRight
+            case .runAway:
+                img = imgRuns[(tickN / 3) % imgRuns.count]
+                flipX = (runAwayDir > 0)
+            case .summonGreet:
+                let el = elapsedMs()
+                img = (el < 260) ? imgLookFront : imgLaughs[Int(el / 130.0) % 3]
+            case .wave:
+                img = imgWaves[(tickN / 5) % imgWaves.count]
+            case .clap:
+                img = imgClaps[(tickN / 5) % imgClaps.count]
+            case .dance:
+                img = imgDances[(tickN / 4) % imgDances.count]
+                let phase = sin(CGFloat(elapsedMs()) * 0.018)
+                offsetY = -abs(phase) * 5.0 * sizeScale
+            case .think:
+                img = imgThinks[(tickN / 9) % imgThinks.count]
+            case .dropFall:
+                img = imgHold
+                deg = sin(CGFloat(tickN) * 0.45) * 8.0
+            case .cry:
+                img = imgSad
+                let sob = sin(CGFloat(elapsedMs()) * 0.032)
+                scaleX = 1.0 + 0.025 * sob
+                scaleY = 1.0 - 0.025 * sob
             case .dialog:
-                img = imgIdle
+                img = imgLookFront
             case .rest:
                 img = imgRest
                 let breath = sin(CGFloat(tickN) * 0.08)
@@ -1372,7 +2197,12 @@ open -a "$APP_PATH" "$@"
                 let dst = NSRect(x: winWidth - size, y: frogBottom - size, width: size, height: size)
                 imgPeek.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
                 return
-            case .confirm, .eat, .deleting:
+            case .confirm:
+                img = imgPoint
+                flipX = pointCardOnLeft
+                scaleX = 1.01
+                scaleY = 0.99
+            case .eat, .deleting:
                 img = imgMouth
                 let pulse = st == .eat ? sin(CGFloat(elapsedMs()) * 0.015) * 0.025 : 0.0
                 scaleX = 1.02 + pulse
@@ -1383,6 +2213,11 @@ open -a "$APP_PATH" "$@"
                 scaleX = 1.0 + 0.040 * phase
                 scaleY = 1.0 - 0.036 * phase
                 offsetY = -abs(phase) * 5.0 * sizeScale
+            case .burp:
+                img = imgChew
+                let phase = sin(CGFloat(elapsedMs()) * 0.025)
+                scaleX = 1.04 + 0.03 * phase + springPos
+                scaleY = 0.96 - 0.03 * phase - springPos
             case .laugh:
                 let el = elapsedMs()
                 img = laughImageForElapsed(el)
@@ -1416,7 +2251,7 @@ open -a "$APP_PATH" "$@"
         let anchorX = winWidth / 2.0
         let anchorY = frogBottom + offsetY
 
-        let drawBodyAndEyes: (NSRect) -> Void = { dst in
+        let drawBodyAndEyes: (NSRect, Bool) -> Void = { dst, isFlipped in
             img.draw(in: dst, from: .zero, operation: .sourceOver, fraction: 1.0, respectFlipped: true, hints: hints)
             if drawEyes {
                 let eyeBox = NSRect(
@@ -1427,7 +2262,8 @@ open -a "$APP_PATH" "$@"
                 )
                 let pw = Self.pupilSizeNorm.width * dst.width
                 let ph = Self.pupilSizeNorm.height * dst.height
-                let pcx = dst.origin.x + Self.pupilCenterNorm.x * dst.width + self.eyeOffset.x * scaleX
+                let ex = isFlipped ? -self.eyeOffset.x : self.eyeOffset.x
+                let pcx = dst.origin.x + Self.pupilCenterNorm.x * dst.width + ex * scaleX
                 let pcy = dst.origin.y + Self.pupilCenterNorm.y * dst.height + self.eyeOffset.y * scaleY
                 let pupilRect = NSRect(x: pcx - pw / 2.0, y: pcy - ph / 2.0, width: pw, height: ph)
 
@@ -1445,7 +2281,7 @@ open -a "$APP_PATH" "$@"
                 width: drawW,
                 height: drawH
             )
-            drawBodyAndEyes(dst)
+            drawBodyAndEyes(dst, false)
         } else {
             let cx = anchorX
             let cy = anchorY - drawH / 2.0
@@ -1456,7 +2292,7 @@ open -a "$APP_PATH" "$@"
             if flipX { xform.scaleX(by: -1.0, yBy: 1.0) }
             xform.concat()
             let dst = NSRect(x: -drawW / 2.0, y: -drawH / 2.0, width: drawW, height: drawH)
-            drawBodyAndEyes(dst)
+            drawBodyAndEyes(dst, flipX)
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -1538,7 +2374,8 @@ open -a "$APP_PATH" "$@"
 
         let bottom = frogTop - 6.0 * s
         let top = max(6.0, bottom - bh)
-        let left = (winWidth - bw) / 2.0
+        let shift: CGFloat = pointCardOnLeft ? -28.0 * s : 28.0 * s
+        let left = max(6.0, min(winWidth - bw - 6.0, (winWidth - bw) / 2.0 + shift))
         let cardRect = NSRect(x: left, y: top, width: bw, height: bh)
 
         let shadowRect = cardRect.offsetBy(dx: 0, dy: 3.0 * s)
@@ -1560,7 +2397,7 @@ open -a "$APP_PATH" "$@"
         curY += subSize.height + 14.0 * s
 
         let totalBtnW = btnW * 2.0 + gap
-        var bx = (winWidth - totalBtnW) / 2.0
+        var bx = left + (bw - totalBtnW) / 2.0
         let labels = ["是的就选它", "不对，搞错了"]
         let bgs = [Self.colorBtnYes, Self.colorBtnNo]
         let fgs = [NSColor.white, Self.colorBtnNoText]
@@ -1670,6 +2507,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     endOfOptions = true
                     continue
                 }
+                if arg == "--feed" || arg == "--summon" || arg == "-f" {
+                    continue
+                }
                 if arg.hasPrefix("-psn_") || arg.hasPrefix("-Apple") || arg.hasPrefix("-NS") {
                     continue
                 }
@@ -1730,7 +2570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let y = visible.minY + 30.0
         let rect = NSRect(x: x, y: y, width: w, height: h)
 
-        let win = PetWindow(contentRect: rect)
+        let win = PetWindow(contentRect: rect, alwaysOnTop: PetView.readAlwaysOnTop())
         let view = PetView(
             frame: NSRect(x: 0, y: 0, width: w, height: h),
             initialPath: initialPath,

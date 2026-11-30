@@ -1,35 +1,36 @@
 # 奶蛙文件删除器 & 桌面宠物 · Windows & macOS 双端原生版
 
-融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的创意互动、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的 8 帧走路/拎起/委屈/躺平/贴边探头动作，以及 [Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的官方爆笑音效，打造的 **Windows + macOS 双平台原生奶蛙桌宠 & 文件删除器**。
+融合了 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter) 的文件吞咽创意、[jiasjdia/naiwa](https://github.com/jiasjdia/naiwa) 的高清帧与眼神跟随图层、[Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper) 的奔跑/招手/鼓掌/思考/张望动作与爆笑音效、[LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet) 的跳舞/行走/拎起/哭泣音效，以及 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa) 的正脸回眸盯人素材，打造的 **Windows + macOS 双平台原生奶蛙桌宠 & 文件删除器**。
 
 ## 特性
 
-- **系统托盘 / macOS 菜单栏状态图标**：运行期间常驻右下角托盘（Windows）或顶部菜单栏（macOS），可随时查看进程、隐藏/呼出奶蛙、切换动作或退出。
-- **右键任意文件直接「喂给奶娃吃」**：
-  - **Windows**：在托盘或奶蛙右键菜单中开启「右键文件菜单『喂给奶娃吃』」，即可右键任意文件或文件夹直接投喂；通过单实例命名管道唤醒运行中的奶蛙，不重复多开窗口。
-  - **macOS**：在菜单栏或奶蛙右键菜单中一键安装「访达右键『喂给奶娃吃』」快速操作，在访达右键文件选「快速操作 → 喂给奶娃吃」即可直接投喂。
-- **8 帧真实迈步走动 & 丰富动作神态**：
-  - **8 帧走路动画**（左右转向镜像迈步，鼠标移到奶蛙身上自动停下看你）；
-  - **拎起惊恐表情**：按住拖动时变成惊恐 `"O"` 脸晃动，松手弹性落地；
-  - **委屈巴巴表情**：拒绝或取消选择时蹲坐委屈流泪；
-  - **躺平休息 & 右贴边探头**：菜单随时切换躺平休息、右贴边只探出小脑袋偷看；
-  - **待机眼神跟随鼠标 + 自然眨眼 + 单击 Q 弹 + 连点 5 下仰天狂笑倒地滚**。
-- **视频同款确认卡片 & 真·回收站 / 废纸篓**：
-  - 确认卡片采用「是它吗？ / 是的就选它 / 不对，搞错了」；确认后提取真实系统文件图标旋转飞入嘴中；
-  - Windows 采用 COM `IFileOperation`（`FOFX_RECYCLEONDELETE`）+ 文件句柄标识校验，确保只进回收站绝不静默永久删除；
-  - macOS 采用异步 `NSWorkspace.shared.recycle` + `lstat` 复核。
+- **转过头来看着你（多角度转头 + 回眸盯人）**：
+  - 待机时随鼠标方位自动左右转身并伴随眼珠平滑追踪；鼠标靠近或停在身前时主动转成正脸直勾勾看着你，闲逛停步后也会回眸凝视。
+- **视频同款「召唤奶蛙删掉文件」完整演出**：
+  - 右键文件触发「召唤奶蛙删掉文件」后，奶蛙伴随脚步声跑来停在光标旁 → 转头坏笑 → 伸手指向文件并弹出「是它吗？」确认卡 → 确认后伴随「吸溜」吞掉文件图标 → 吧唧咀嚼 → 响亮「嗝～」一声 → 开怀大笑；
+  - 托盘 / 菜单栏支持切换 **「吃完哒哒跑走（召唤模式）」**，吃完后会哒哒跑出屏幕隐藏，随时可从托盘/菜单栏或再次右键呼出。
+- **分区互动 + 丰富动作秀 + 气泡台词**：
+  - **摸头**：挥手打招呼并冒出可爱气泡；
+  - **戳肚肚**：Q 弹形变并咯咯笑；
+  - **点手脚**：鼓掌喝彩；
+  - **高抛摔落委屈哭泣**：用力向上或向侧甩飞落地后会哭唧唧（`cry.wav`）；
+  - **动作表演菜单**：一键触发跳舞、挥手、鼓掌、托腮思考、捧腹大笑、委屈哭泣、躺平休息、右贴边探头。
+- **实用桌宠设置 & 双端安全删除**：
+  - **全屏应用自动隐藏**、**音效静音开关**、**始终置顶开关**、**气泡台词开关**、**一键归位到右下角**、**开机自启**；
+  - **Windows** 采用 COM `IFileOperation`（`FOFX_RECYCLEONDELETE`）+ 文件句柄标识校验，只进回收站；
+  - **macOS** 采用异步 `NSWorkspace.shared.recycle` + `lstat` 复核，只移入废纸篓。
 
 ## 玩法与操作
 
 | 操作 | 效果 |
 | --- | --- |
-| 移动鼠标 | 待机时眼神跟随鼠标；走路时鼠标移到身上会停下来 |
-| 单击奶蛙 | 果冻 Q 弹形变 |
+| 移动鼠标 | 远距左右转身 + 眼珠追踪；靠近身前转过正脸直视你 |
+| 单击头部 / 肚子 / 手脚 | 分别触发挥手、戳肚大笑、鼓掌互动 + 气泡台词 |
 | 2.5 秒内连点 5 下 | 触发完整捧腹大笑 + 倒地打滚 + 笑声音效 |
-| 双击奶蛙 / 拖文件到奶蛙身上 | 弹出「是它吗？」确认卡 →「是的就选它」→ 吃进回收站/废纸篓 |
-| 右键电脑上的任意文件/文件夹 | 选「喂给奶娃吃」（开启菜单开关后）直接唤醒奶蛙确认吞咽 |
-| 按住奶蛙拖动 | 拎起惊恐表情拖动，松手弹性落地 |
-| 右键奶蛙 / 点击托盘或状态栏图标 | 显示隐藏 / 喂文件 / 动作表演（大笑、躺平、贴边探头）/ 自主散步 / 右键菜单开关 / 大小切换 / 飞走 / 退出 |
+| 双击奶蛙 / 拖文件到身上 | 弹出指向文件 + 「是它吗？」确认卡 → 吸溜吞咽 → 咀嚼打嗝 |
+| 右键电脑上的任意文件/文件夹 | 选「召唤奶蛙删掉文件」（开启菜单开关后）触发完整跑来删文件演出 |
+| 用力向上/高处抛甩拖动 | 拎起惊恐表情，松手落地摔疼委屈哭泣 |
+| 右键奶蛙 / 点击托盘或菜单栏图标 | 动作表演（跳舞/挥手/鼓掌/思考/大笑/哭泣/躺平/探头）、召唤模式、气泡/全屏隐藏/静音/置顶/自启/归位 |
 
 ## 编译与打包
 
@@ -65,6 +66,7 @@ chmod +x build_mac.sh
 ## 致谢与协议
 
 - 文件吞咽删除交互与部分音效源于 [wang125394/naiwa-file-deleter](https://github.com/wang125394/naiwa-file-deleter)（MIT License）。
-- 高清透明帧、眼神跟随图层与桌宠互动设计借鉴自 [jiasjdia/naiwa](https://github.com/jiasjdia/naiwa)。
-- 8 帧行走、拎起惊恐、委屈、躺平、贴边探头及托盘设计借鉴自 [LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet)（MIT License）。
-- 奶蛙桌宠爆笑原声音效来自 [Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper)（MIT License）。
+- 高清透明帧与眼神跟随图层设计借鉴自 [jiasjdia/naiwa](https://github.com/jiasjdia/naiwa)。
+- 舞蹈序列帧、行走/拎起/委屈/躺平/哭泣音效与托盘设计借鉴自 [LIN4RUN/naiwa-desktop-pet](https://github.com/LIN4RUN/naiwa-desktop-pet)（MIT License）。
+- 奔跑/招手/鼓掌/思考/张望帧与爆笑原声音效来自 [Nailong-Studio/NaiWa-Wallpaper](https://github.com/Nailong-Studio/NaiWa-Wallpaper)（MIT License）。
+- 正脸回眸盯人素材借鉴自 [timerring/codex-pet-naiwa](https://github.com/timerring/codex-pet-naiwa)（MIT License）。
