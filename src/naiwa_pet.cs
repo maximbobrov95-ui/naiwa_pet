@@ -1834,15 +1834,17 @@ class Pet : Form
         float dy = cur.Y - bodyCy;
         double dist = Math.Sqrt(dx * dx + dy * dy);
 
-        // 左右转头滞回死区，防止边界抖动
-        if (dx > 52f * sc && !facingRight)
+        // 左右转头滞回死区，防止边界抖动，切换时带轻微 Q 弹过渡
+        if (dx > 75f * sc && !facingRight)
         {
             facingRight = true;
+            if (!dragging) { springPos = -0.04f; springVel = 0.20f; }
             redraw = true;
         }
-        else if (dx < -52f * sc && facingRight)
+        else if (dx < -75f * sc && facingRight)
         {
             facingRight = false;
+            if (!dragging) { springPos = -0.04f; springVel = 0.20f; }
             redraw = true;
         }
 
@@ -1860,10 +1862,15 @@ class Pet : Form
                 stareEndTick = tickN + rng.Next(60, 96);
                 nextStareTick = tickN + rng.Next(320, 560);
             }
-            else if (dist < FROG * 0.92f || (Math.Abs(dx) < FROG * 0.44f && dist < FROG * 1.48f))
+            else if (dist < FROG * 0.78f || (Math.Abs(dx) < FROG * 0.36f && dist < FROG * 1.25f))
             {
-                // 鼠标在身前/靠近身体时：转过头来看着用户！
-                lookMode = (dy < -FROG * 0.16f) ? 2 : 1;
+                // 鼠标在身前/靠近身体时：切到抱胸盯人（仅头顶正上方才切换仰头）
+                lookMode = (dist < FROG * 0.58f && dy < -FROG * 0.24f) ? 2 : 1;
+            }
+            else if (lookMode == 1 || lookMode == 2)
+            {
+                if (dist > FROG * 1.12f && Math.Abs(dx) > FROG * 0.52f)
+                    lookMode = 0;
             }
             else
             {
@@ -1872,9 +1879,6 @@ class Pet : Form
         }
 
         if (prevMode != lookMode) redraw = true;
-
-        if (!isBlinking && lookMode == 0 && UpdateEyeTracking())
-            redraw = true;
     }
 
     bool IsCursorOverFrog()
@@ -3026,24 +3030,26 @@ class Pet : Form
                         if (isBlinking)
                         {
                             img = imgBlink;
-                            flipX = (lookMode == 0 && facingRight);
+                            flipX = facingRight;
                         }
                         else if (lookMode == 1)
                         {
                             img = imgLookFront;
+                            flipX = facingRight;
                         }
                         else if (lookMode == 2)
                         {
                             img = imgLookListen;
+                            flipX = facingRight;
                         }
                         else if (lookMode == 3)
                         {
                             img = imgLooks[glanceIdx % 3];
+                            flipX = facingRight;
                         }
                         else
                         {
-                            img = imgIdleNoPupil;
-                            drawEyes = true;
+                            img = imgLooks[0];
                             flipX = facingRight;
                         }
                         float breath = (float)Math.Sin(tickN * 0.14);

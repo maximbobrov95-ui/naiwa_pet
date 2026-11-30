@@ -1171,11 +1171,13 @@ open -a "$APP_PATH" "$@"
         let dyScreen = mouseScreen.y - bodyCy
         let dist = hypot(dx, dyScreen)
 
-        if dx > 52.0 * sizeScale && !facingRight {
+        if dx > 75.0 * sizeScale && !facingRight {
             facingRight = true
+            if !dragging { springPos = -0.04; springVel = 0.20 }
             redraw = true
-        } else if dx < -52.0 * sizeScale && facingRight {
+        } else if dx < -75.0 * sizeScale && facingRight {
             facingRight = false
+            if !dragging { springPos = -0.04; springVel = 0.20 }
             redraw = true
         }
 
@@ -1187,18 +1189,18 @@ open -a "$APP_PATH" "$@"
                 lookMode = 1
                 stareEndTick = tickN + Int.random(in: 60...96)
                 nextStareTick = tickN + Int.random(in: 320...560)
-            } else if dist < frogSize * 0.92 || (abs(dx) < frogSize * 0.44 && dist < frogSize * 1.48) {
-                lookMode = (dyScreen > frogSize * 0.16) ? 2 : 1
+            } else if dist < frogSize * 0.78 || (abs(dx) < frogSize * 0.36 && dist < frogSize * 1.25) {
+                lookMode = (dist < frogSize * 0.58 && dyScreen > frogSize * 0.24) ? 2 : 1
+            } else if lookMode == 1 || lookMode == 2 {
+                if dist > frogSize * 1.12 && abs(dx) > frogSize * 0.52 {
+                    lookMode = 0
+                }
             } else {
                 lookMode = 0
             }
         }
 
         if prevMode != lookMode { redraw = true }
-
-        if !isBlinking && lookMode == 0 && updateEyeTracking() {
-            redraw = true
-        }
     }
 
     private func updateEyeTracking() -> Bool {
@@ -1455,12 +1457,12 @@ open -a "$APP_PATH" "$@"
             return (imgWalks[(tickN / 4) % 8], isChasingMouse ? facingRight : (strollDir > 0))
         }
         if isBlinking {
-            return (imgBlink, lookMode == 0 && facingRight)
+            return (imgBlink, facingRight)
         }
-        if lookMode == 1 { return (imgLookFront, false) }
-        if lookMode == 2 { return (imgLookListen, false) }
-        if lookMode == 3 { return (imgLooks[glanceIdx % imgLooks.count], false) }
-        return (imgIdleNoPupil, facingRight)
+        if lookMode == 1 { return (imgLookFront, facingRight) }
+        if lookMode == 2 { return (imgLookListen, facingRight) }
+        if lookMode == 3 { return (imgLooks[glanceIdx % imgLooks.count], facingRight) }
+        return (imgLooks[0], facingRight)
     }
 
     private func isOpaqueOnFrog(_ pointInWindow: NSPoint) -> Bool {
@@ -2475,16 +2477,18 @@ open -a "$APP_PATH" "$@"
                 } else {
                     if isBlinking {
                         img = imgBlink
-                        flipX = (lookMode == 0 && facingRight)
+                        flipX = facingRight
                     } else if lookMode == 1 {
                         img = imgLookFront
+                        flipX = facingRight
                     } else if lookMode == 2 {
                         img = imgLookListen
+                        flipX = facingRight
                     } else if lookMode == 3 {
                         img = imgLooks[glanceIdx % imgLooks.count]
+                        flipX = facingRight
                     } else {
-                        img = imgIdleNoPupil
-                        drawEyes = true
+                        img = imgLooks[0]
                         flipX = facingRight
                     }
                     let breath = sin(CGFloat(tickN) * 0.14)
